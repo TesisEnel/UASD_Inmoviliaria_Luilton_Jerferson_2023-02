@@ -1,0 +1,134 @@
+@page "/administracion"
+@using System.Globalization
+@using System.Text.Json
+@using Inmobiliaria.Contracts
+@using Inmobiliaria.Web.Services
+@inject SesionUsuario Sesion
+@inject InmobiliariaApi Api
+<PageTitle>Administración</PageTitle>
+<p class="eyebrow">CONTROL GENERAL</p><h1>Administración</h1>
+@if(Sesion.Usuario?.Rol!="Administrador")
+{
+    <p>Inicia sesión con una cuenta administradora para acceder al panel.</p><a href="/login">Iniciar sesión</a>
+}
+else
+{
+    @if(error is not null){<div class="alert alert-danger" role="alert">@error</div>}
+    @if(mensaje is not null){<div class="alert alert-info" role="status">@mensaje</div>}
+    @if(tablas is null){@if(error is null){<p>Cargando panel…</p>}}
+    else
+    {
+        <div class="admin-toolbar card card-body">
+            <div><label for="admin-tabla">Sección</label><select id="admin-tabla" class="form-select" value="@tabla" @onchange="CambiarTabla" disabled="@ocupado">@foreach(var t in tablas){<option value="@t.Nombre">@Etiqueta(t.Nombre)</option>}</select></div>
+            <div><label for="admin-buscar">Buscar en esta sección</label><input id="admin-buscar" class="form-control" maxlength="100" @bind="buscar"/></div>
+            <button class="btn btn-primary" disabled="@ocupado" @onclick="Buscar">Buscar / actualizar</button>
+        </div>
+        @if(seleccionada is not null && Esquema is not null)
+        {
+            <section class="card card-body admin-editor" aria-labelledby="editar-registro">
+                <h2 id="editar-registro">Editar @Etiqueta(tabla)</h2><p>Los cambios quedan registrados en el historial. Las fechas se muestran en UTC.</p>
+                <div class="admin-fields">
+                @foreach(var columna in Esquema.Columnas.Where(c=>c.Editable))
+                {
+                    var campo=columna.Nombre;
+                    <div><label for="@($"campo-{campo}")">@Etiqueta(campo)</label>
+                    @if(columna.Tipo=="booleano")
+                    {
+                        <select id="@($"campo-{campo}")" class="form-select" value="@edicion[campo]" @onchange="e=>edicion[campo]=e.Value?.ToString()??string.Empty">@if(!columna.Requerido){<option value="">Sin valor</option>}<option value="true">Sí</option><option value="false">No</option></select>
+                    }
+                    else if(columna.Longitud>300)
+                    {
+                        <textarea id="@($"campo-{campo}")" class="form-control" maxlength="@columna.Longitud" @onchange="e=>edicion[campo]=e.Value?.ToString()??string.Empty">@edicion[campo]</textarea>
+                    }
+                    else
+                    {
+                        <input id="@($"campo-{campo}")" class="form-control" type="@(columna.Tipo=="fecha"?"datetime-local":columna.Tipo is "entero" or "decimal"?"number":"text")" step="any" maxlength="@columna.Longitud" value="@edicion[campo]" @onchange="e=>edicion[campo]=e.Value?.ToString()??string.Empty"/>
+                    }
+                    </div>
+                }
+                </div>
+                <div class="mt-3"><button class="btn btn-primary" disabled="@ocupado" @onclick="Guardar">Guardar cambios</button><button class="btn btn-link" disabled="@ocupado" @onclick="()=>seleccionada=null">Cancelar</button></div>
+            </section>
+        }
+        @if(datos is not null && Esquema is not null)
+        {
+            <p>@datos.Total registros · Página @pagina</p>
+            <div class="admin-table-wrap"><table class="table table-striped"><thead><tr><th>Acciones</th>@foreach(var c in Esquema.Columnas){<th>@Etiqueta(c.Nombre)</th>}</tr></thead><tbody>
+            @foreach(var fila in datos.Filas)
+            {
+                var idVendedor=tabla=="Vendedores"?fila["IdVendedor"].GetInt32():0;
+                <tr><td>
+                @if(Esquema.Columnas.Any(c=>c.Editable)){<button class="btn btn-sm btn-outline-primary" disabled="@ocupado" @onclick="()=>Editar(fila)">Editar</button>}
+                else {<span>Solo lectura</span>}
+                @if(tabla=="Vendedores" && fila["EstadoAprobacion"].GetString()=="Pendiente") {<button class="btn btn-sm btn-primary mt-2" disabled="@ocupado" @onclick="()=>Aprobar(idVendedor)">Aprobar vendedor</button>}
+                </td>@foreach(var c in Esquema.Columnas){<td>@Mostrar(fila[c.Nombre])</td>}</tr>
+            }
+            </tbody></table></div>
+            <div class="admin-pagination"><button class="btn btn-outline-primary" disabled="@(ocupado || pagina==1)" @onclick="()=>Pagina(-1)">Anterior</button><button class="btn btn-outline-primary" disabled="@(ocupado || pagina*20>=datos.Total)" @onclick="()=>Pagina(1)">Siguiente</button></div>
+        }
+    }
+}
+@code {
+    private List<AdminTablaDto>? tablas;private AdminPaginaDto? datos;private string tabla="Usuarios",buscar="";
+    private int pagina=1;private bool ocupado;private string? error,mensaje;
+    private Dictionary<string,JsonElement>? seleccionada;private Dictionary<string,string> edicion=[];
+    private AdminTablaDto? Esquema=>tablas?.Find(t=>t.Nombre==tabla);
+    protected override async Task OnInitializedAsync()
+    {
+        if(Sesion.Usuario?.Rol!="Administrador")return;
+        try{tablas=await Api.Consultar<List<AdminTablaDto>>("api/v1/administracion",Sesion.Token);await Cargar();}
+        catch(HttpRequestException ex){error=ex.Message;}
+        catch(TaskCanceledException){error="El panel tardó demasiado en responder.";}
+    }
+    private async Task Cargar()
+    {
+        ocupado=true;error=null;
+        try{datos=await Api.Consultar<AdminPaginaDto>($"api/v1/administracion/{tabla}?pagina={pagina}&buscar={Uri.EscapeDataString(buscar)}",Sesion.Token);}
+        catch(HttpRequestException ex){error=ex.Message;}
+        catch(TaskCanceledException){error="No se pudo cargar el listado.";}
+        finally{ocupado=false;}
+    }
+    private async Task CambiarTabla(ChangeEventArgs e){tabla=e.Value?.ToString()??"Usuarios";pagina=1;seleccionada=null;mensaje=null;buscar="";await Cargar();}
+    private async Task Buscar(){pagina=1;seleccionada=null;await Cargar();}
+    private async Task Pagina(int salto){pagina+=salto;seleccionada=null;await Cargar();}
+    private void Editar(Dictionary<string,JsonElement> fila)
+    {
+        seleccionada=fila;mensaje=null;error=null;
+        edicion=Esquema!.Columnas.Where(c=>c.Editable).ToDictionary(c=>c.Nombre,c=>Entrada(fila[c.Nombre],c.Tipo));
+    }
+    private async Task Guardar()
+    {
+        if(ocupado || seleccionada is null || Esquema is null || Sesion.Token is null)return;
+        var cambio=new AdminCambioRequest();
+        try
+        {
+            foreach(var c in Esquema.Columnas.Where(c=>c.Clave))cambio.Claves[c.Nombre]=seleccionada[c.Nombre];
+            foreach(var c in Esquema.Columnas.Where(c=>c.Editable))
+            {
+                var texto=edicion[c.Nombre];if(texto==Entrada(seleccionada[c.Nombre],c.Tipo))continue;
+                object? valor=string.IsNullOrEmpty(texto)&&!c.Requerido?null:c.Tipo switch
+                { "entero"=>int.Parse(texto,CultureInfo.InvariantCulture),"decimal"=>decimal.Parse(texto,CultureInfo.InvariantCulture),"booleano"=>bool.Parse(texto),"fecha"=>DateTime.Parse(texto,CultureInfo.InvariantCulture),_=>texto };
+                cambio.Valores[c.Nombre]=JsonSerializer.SerializeToElement(valor);
+            }
+        }
+        catch(FormatException){error="Revisa el formato de los números y las fechas.";return;}
+        catch(OverflowException){error="Uno de los números supera el límite permitido.";return;}
+        if(cambio.Valores.Count==0){mensaje="No hay cambios que guardar.";return;}
+        ocupado=true;
+        try
+        {
+            error=await Api.Enviar(HttpMethod.Put,$"api/v1/administracion/{tabla}",cambio,Sesion.Token);
+            if(error is null){seleccionada=null;await Cargar();mensaje="Cambios guardados y registrados en el historial.";}
+        }
+        finally{ocupado=false;}
+    }
+    private async Task Aprobar(int id)
+    {
+        if(ocupado || Sesion.Token is null)return;ocupado=true;
+        try{error=await Api.Enviar(HttpMethod.Post,$"api/v1/admin/vendedores/{id}/aprobar",new DecisionRequest(null),Sesion.Token);if(error is null){await Cargar();mensaje="Vendedor aprobado.";}}
+        finally{ocupado=false;}
+    }
+    private static string Mostrar(JsonElement valor)=>valor.ValueKind==JsonValueKind.Null?"—":valor.ValueKind==JsonValueKind.String?valor.GetString()??"":valor.ToString();
+    private static string Entrada(JsonElement valor,string tipo)=>valor.ValueKind==JsonValueKind.Null?"":tipo=="fecha"?valor.GetDateTime().ToString("yyyy-MM-ddTHH:mm:ss",CultureInfo.InvariantCulture):valor.ValueKind==JsonValueKind.String?valor.GetString()??"":valor.GetRawText();
+    private static string Etiqueta(string nombre)=>string.Concat(nombre.Select((c,i)=>i>0&&char.IsUpper(c)?" "+c:c.ToString()));
+}

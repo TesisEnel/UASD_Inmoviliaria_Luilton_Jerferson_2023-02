@@ -28,6 +28,10 @@ public sealed class PublicacionesService(IPropiedadRepository propiedades, Acces
         return Result.Success(await propiedades.Publicar(solicitud, DateTime.UtcNow));
     }
 
+    public Task<PublicacionDetalleDto?> Detalle(int id) => id < 1
+        ? Task.FromResult<PublicacionDetalleDto?>(null)
+        : propiedades.DetallePublico(id, DateTime.UtcNow);
+
     public async Task<Result<List<PublicacionResumenDto>>> Catalogo(string? moneda, int pagina)
     {
         if (pagina < 1 || pagina > 10000 || (moneda is not null && moneda is not ("DOP" or "USD")))

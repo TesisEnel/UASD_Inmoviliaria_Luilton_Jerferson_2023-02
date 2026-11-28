@@ -41,7 +41,7 @@ public sealed class AuthController(CuentasService cuentas, AccesoService acceso,
 
         var expiraEn = DateTime.UtcNow.AddMinutes(30);
         var token = new JwtSecurityToken(config["Jwt:Issuer"], config["Jwt:Audience"],
-            [new Claim(ClaimTypes.NameIdentifier, usuario.IdUsuario.ToString()), new Claim(ClaimTypes.Role, usuario.Rol)],
+            [new Claim(ClaimTypes.NameIdentifier, usuario.IdUsuario.ToString()), new Claim(ClaimTypes.Role, usuario.Rol), new Claim("versionSesion", usuario.VersionSesion.ToString(System.Globalization.CultureInfo.InvariantCulture))],
             expires: expiraEn,
             signingCredentials: new SigningCredentials(claveJwt.ClaveFirma,
                 SecurityAlgorithms.HmacSha256));

@@ -42,6 +42,8 @@ public class PublicacionesServiceTests
     [Theory]
     [InlineData("Casa", "DOP")]
     [InlineData("Apartamento", "USD")]
+    [InlineData("Finca", "DOP")]
+    [InlineData("Solar", "USD")]
     public async Task Publicar_OfertaValidaDevuelveId(string tipo, string moneda)
     {
         var e = new Escenario();
@@ -101,5 +103,24 @@ public class PublicacionesServiceTests
         e.Propiedades.Setup(x => x.Provincias()).ReturnsAsync(provincias);
         Assert.Equal(tipos, await Servicio(e).Tipos());
         Assert.Equal(provincias, await Servicio(e).Provincias());
+    }
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Detalle_IdInvalidoNoConsultaRepositorio(int id)
+    {
+        var e = new Escenario();
+        Assert.Null(await Servicio(e).Detalle(id));
+        e.Propiedades.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Detalle_ConsultaPublicaConHoraActual()
+    {
+        var e = new Escenario();
+        var detalle = new PublicacionDetalleDto(50, "Casa", "Amplia", "Casa", "Nagua", "Centro", 2, 1, 1, 80, 15000, "DOP", null, null);
+        e.Propiedades.Setup(x => x.DetallePublico(50, It.IsAny<DateTime>())).ReturnsAsync(detalle);
+        Assert.Equal(detalle, await Servicio(e).Detalle(50));
+        e.Propiedades.Verify(x => x.DetallePublico(50, It.Is<DateTime>(d => d.Kind == DateTimeKind.Utc)), Times.Once);
     }
 }

@@ -1,0 +1,23 @@
+@page "/olvide-clave"
+@using Inmobiliaria.Contracts
+@using Inmobiliaria.Web.Services
+@inject InmobiliariaApi Api
+<PageTitle>Recuperar contraseña</PageTitle>
+<h1>Recupera tu cuenta</h1><p>Escribe el correo con el que te registraste. Te enviaremos un enlace para elegir una contraseña nueva.</p>
+<div class="account-form card card-body">
+@if(mensaje is not null){<div class="alert alert-success" role="status">@mensaje</div>}
+@if(error is not null){<div class="alert alert-danger" role="alert">@error</div>}
+<EditForm Model="modelo" OnValidSubmit="Enviar"><DataAnnotationsValidator/><ValidationSummary/>
+<label for="recuperacion-correo">Correo de tu cuenta</label><InputText id="recuperacion-correo" class="form-control mb-3" @bind-Value="modelo.Correo" />
+<button class="btn btn-primary" disabled="@ocupado">@(ocupado?"Enviando…":"Enviar enlace")</button><a href="/login" class="btn btn-link">Volver a iniciar sesión</a>
+</EditForm></div>
+@code {
+    private OlvideClaveRequest modelo=new();private string? mensaje,error;private bool ocupado;
+    private async Task Enviar()
+    {
+        if(ocupado)return;ocupado=true;mensaje=null;
+        try{error=await Api.Enviar(HttpMethod.Post,"api/v1/auth/olvide-clave",modelo,null);
+            if(error is null)mensaje="Si existe una cuenta activa con ese correo, recibirás un enlace para cambiar tu contraseña.";}
+        finally{ocupado=false;}
+    }
+}

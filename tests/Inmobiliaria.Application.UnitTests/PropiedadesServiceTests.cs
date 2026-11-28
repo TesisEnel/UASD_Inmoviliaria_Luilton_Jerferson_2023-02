@@ -12,6 +12,8 @@ public class PropiedadesServiceTests
     [Theory]
     [InlineData("Casa", true, 31, null)]
     [InlineData("Apartamento", true, 31, null)]
+    [InlineData("Finca", true, 31, null)]
+    [InlineData("Solar", true, 31, null)]
     [InlineData(null, true, 31, "TIPO_INVALIDO")]
     [InlineData("Terreno", true, 31, "TIPO_INVALIDO")]
     [InlineData("Casa", false, 31, "PROVINCIA_INVALIDA")]

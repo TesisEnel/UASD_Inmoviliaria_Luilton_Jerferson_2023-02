@@ -14,3 +14,6 @@ publish/
 *.user
 .env
 **/App_Data/imagenes/
+
+**/App_Data/asesores/
+**/App_Data/correos/

@@ -1,0 +1,35 @@
+@using Inmobiliaria.Contracts
+@using Inmobiliaria.Web.Services
+@inject InmobiliariaApi Api
+<div class="detail-gallery">
+@if (imagenes.Count == 0)
+{
+    <div class="photo-placeholder" role="img" aria-label="Propiedad sin fotografías"><span aria-hidden="true">⌂</span><small>UN ESPACIO POR DESCUBRIR</small></div>
+}
+else
+{
+    <a class="detail-main-photo" href="@Api.UrlImagen(imagenes[indice].Url)" target="_blank" rel="noopener noreferrer" aria-label="Abrir fotografía completa en otra pestaña"><img src="@Api.UrlImagen(imagenes[indice].Url)" alt="@($"{Titulo}, imagen {indice + 1}")" /></a>
+    @if (imagenes.Count > 1)
+    {
+        <div class="detail-thumbnails" aria-label="Fotografías de la propiedad">
+            @for (var i = 0; i < imagenes.Count; i++)
+            {
+                var posicion = i;
+                <button aria-label="@($"Ver imagen {i + 1}")" aria-pressed="@(indice == i ? "true" : "false")" @onclick="() => indice = posicion"><img src="@Api.UrlImagen(imagenes[i].Url)" alt="" loading="lazy" /></button>
+            }
+        </div>
+    }
+}
+</div>
+@code {
+    [Parameter] public int Id { get; set; }
+    [Parameter] public string Titulo { get; set; } = "Propiedad";
+    private List<ImagenDto> imagenes = [];
+    private int indice;
+    protected override async Task OnParametersSetAsync()
+    {
+        indice = 0;
+        try { imagenes = await Api.Consultar<List<ImagenDto>>($"api/v1/publicaciones/{Id}/imagenes"); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { imagenes = []; }
+    }
+}

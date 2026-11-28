@@ -129,7 +129,7 @@ internal sealed class CuentasRepository(ContextoDatos db) : ICuentasRepository
     private IQueryable<Cuenta> ProyectarCuentas(IQueryable<Usuarios> usuarios) =>
         from usuario in usuarios.AsNoTracking()
         join rol in db.Roles on usuario.IdRol equals rol.IdRol
-        select new Cuenta(new UsuarioResponse(usuario.IdUsuario, usuario.Nombre, usuario.Apellido, rol.Nombre),
+        select new Cuenta(new UsuarioResponse(usuario.IdUsuario, usuario.Nombre, usuario.Apellido, rol.Nombre) { VersionSesion = usuario.VersionSesion },
             usuario.EstadoCuenta, usuario.PasswordHash);
 
     private async Task<bool> DocumentoExiste(string cedula) => await db.Compradores.AnyAsync(c => c.Cedula == cedula)

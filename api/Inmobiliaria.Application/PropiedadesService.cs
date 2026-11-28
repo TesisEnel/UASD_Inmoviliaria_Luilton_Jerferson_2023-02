@@ -16,7 +16,7 @@ public sealed class PropiedadesService(
         var idVendedor = await acceso.Vendedor(usuario);
         var tipo = await repositorio.NombreTipo(propiedad.IdTipoPropiedad);
         if (tipo is null || !ReglasAlquiler.TipoPermitido(tipo))
-            return Result.Failure(new Error("TIPO_INVALIDO", "Solo Apartamento y Casa."));
+            return Result.Failure(new Error("TIPO_INVALIDO", "Tipos permitidos: Apartamento, Casa, Finca y Solar."));
 
         if (!await repositorio.ExisteProvincia(propiedad.IdProvincia))
             return Result.Failure(new Error("PROVINCIA_INVALIDA", "Provincia invalida."));

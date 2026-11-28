@@ -41,8 +41,10 @@ internal sealed class ImagenesRepository(ContextoDatos db) : IImagenesRepository
         return (from a in db.Publicaciones join p in db.Propiedades on a.IdPropiedad equals p.IdPropiedad
             join v in db.Vendedores on p.IdVendedor equals v.IdVendedor
             join u in db.Usuarios on v.IdUsuario equals u.IdUsuario
+            join t in db.TiposPropiedad on p.IdTipoPropiedad equals t.IdTipoPropiedad
             where a.IdPublicacion == publicacion && a.EstadoPublicacion == "Publicada" && a.TipoOperacion == "Alquiler"
                 && p.EliminadoEn == null && p.EstadoPropiedad == "Disponible" && v.CuentaAprobada && v.EstadoAprobacion == "Aprobado" && u.EstadoCuenta == "Activa"
+                && (t.Nombre=="Apartamento" || t.Nombre=="Casa" || t.Nombre=="Finca" || t.Nombre=="Solar")
                 && !db.Suspensiones.Any(s => s.IdUsuario == u.IdUsuario && s.Activa && s.FechaInicio <= ahora && (s.FechaFin == null || s.FechaFin > ahora))
             select (int?)p.IdPropiedad).SingleOrDefaultAsync();
     }

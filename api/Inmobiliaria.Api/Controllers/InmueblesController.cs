@@ -97,6 +97,13 @@ public sealed class InmueblesController(
         };
     }
 
+    [HttpGet("publicaciones/{id:int:min(1)}")]
+    public async Task<ActionResult<PublicacionDetalleDto>> DetallePublicacion(int id)
+    {
+        var detalle = await publicaciones.Detalle(id);
+        return detalle is null ? NotFound() : Ok(detalle);
+    }
+
     [HttpGet("publicaciones")]
     public async Task<IActionResult> Catalogo(string? moneda = null, int pagina = 1)
     {

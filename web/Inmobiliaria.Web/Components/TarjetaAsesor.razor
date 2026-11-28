@@ -1,0 +1,36 @@
+@using Inmobiliaria.Contracts
+@using Inmobiliaria.Web.Services
+@inject InmobiliariaApi Api
+<section class="advisor-card" aria-label="Asesor responsable">
+    <div class="advisor-identity">
+        @if (!string.IsNullOrWhiteSpace(Foto))
+        {
+            <img class="advisor-photo" src="@Foto" alt="@Asesor.Nombre" referrerpolicy="no-referrer" loading="lazy" />
+        }
+        else
+        {
+            <span class="advisor-avatar" aria-hidden="true">⌂</span>
+        }
+        <div><p class="eyebrow">ASESOR RESPONSABLE</p><h2>@Asesor.Nombre</h2><p class="advisor-kind">@(Asesor.TipoVendedor == "Agente" ? "Agente inmobiliario" : Asesor.TipoVendedor == "Inmobiliaria" ? "Inmobiliaria" : "Vendedor particular")</p><p>@(string.IsNullOrWhiteSpace(Asesor.Presentacion) ? "Responsable" : Asesor.Presentacion)</p></div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Asesor.Telefono) || !string.IsNullOrWhiteSpace(Asesor.Correo))
+    {
+        <p class="advisor-intro">Contacta al responsable de este alquiler.</p>
+        <div class="advisor-links">
+            @if (!string.IsNullOrWhiteSpace(Asesor.Telefono))
+            {
+                <a class="btn btn-outline-primary" href="@($"https://wa.me/{Digitos}")" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>
+                <a class="btn btn-outline-primary" href="@($"tel:+{Digitos}")">Llamar</a>
+            }
+            @if (!string.IsNullOrWhiteSpace(Asesor.Correo))
+            {
+                <a class="btn btn-outline-primary" href="@($"mailto:{Asesor.Correo}")">Correo</a>
+            }
+        </div>
+    }
+</section>
+@code {
+    [Parameter, EditorRequired] public AsesorPublicoDto Asesor { get; set; } = null!;
+    private string? Foto => Asesor.FotoSubidaUrl is not null ? Api.UrlImagen(Asesor.FotoSubidaUrl) : Asesor.FotoUrl;
+    private string Digitos => new((Asesor.Telefono ?? "").Where(char.IsAsciiDigit).ToArray());
+}

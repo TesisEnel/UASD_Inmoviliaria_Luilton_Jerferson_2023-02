@@ -1,0 +1,31 @@
+@page "/restablecer-clave"
+@using Inmobiliaria.Contracts
+@using Inmobiliaria.Web.Models
+@using Inmobiliaria.Web.Services
+@inject InmobiliariaApi Api
+<PageTitle>Nueva contraseña</PageTitle><HeadContent><meta name="referrer" content="no-referrer"/><meta name="robots" content="noindex"/></HeadContent>
+<h1>Elige tu nueva contraseña</h1>
+<div class="account-form card card-body">
+@if(exito){<p role="status">Contraseña actualizada. Inicia sesión con tu nueva contraseña.</p><a href="/login" class="btn btn-primary">Iniciar sesión</a>}
+else if(string.IsNullOrEmpty(Correo) || string.IsNullOrEmpty(Token)){<p>El enlace no está completo.</p><a href="/olvide-clave">Solicitar un enlace nuevo</a>}
+else
+{
+    @if(error is not null){<div class="alert alert-danger" role="alert">@error</div>}
+    <EditForm Model="modelo" OnValidSubmit="Guardar"><DataAnnotationsValidator/><ValidationSummary/>
+    <label for="nueva-clave">Nueva contraseña (mínimo 12 caracteres)</label><InputText id="nueva-clave" type="password" autocomplete="new-password" class="form-control mb-3" @bind-Value="modelo.Password"/>
+    <label for="confirmar-clave">Repetir contraseña</label><InputText id="confirmar-clave" type="password" autocomplete="new-password" class="form-control mb-3" @bind-Value="modelo.Confirmacion"/>
+    <button class="btn btn-primary" disabled="@ocupado">Guardar contraseña</button>
+    </EditForm>
+}
+</div>
+@code {
+    [Parameter,SupplyParameterFromQuery] public string? Correo {get;set;}
+    [Parameter,SupplyParameterFromQuery] public string? Token {get;set;}
+    private RestablecerClaveModelo modelo=new();private bool ocupado,exito;private string? error;
+    private async Task Guardar()
+    {
+        if(ocupado || Correo is null || Token is null)return;ocupado=true;
+        try{error=await Api.Enviar(HttpMethod.Post,"api/v1/auth/restablecer-clave",new RestablecerClaveRequest {Correo=Correo,Token=Token,Password=modelo.Password},null);exito=error is null;}
+        finally{ocupado=false;}
+    }
+}

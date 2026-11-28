@@ -118,7 +118,7 @@ public sealed class RecorridoUiTests
         Preparar(context, null);
         var page = context.Render<Publicaciones>();
         Assert.Empty(page.FindAll("button"));
-        Assert.Equal("/login", page.Find("a").GetAttribute("href"));
+        Assert.Equal("/login", page.Find("a[href='/login']").GetAttribute("href"));
     }
 
     [Fact]

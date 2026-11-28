@@ -1,7 +1,7 @@
 namespace Inmobiliaria.Application;
 public static class ReglasAlquiler
 {
-    public static bool TipoPermitido(string tipo) => tipo is "Apartamento" or "Casa";
+    public static bool TipoPermitido(string tipo) => tipo is "Apartamento" or "Casa" or "Finca" or "Solar";
     public static void ValidarOferta(string operacion,string moneda,decimal precio,decimal? deposito,decimal? mantenimiento)
     {
         if (operacion != "Alquiler") throw new ArgumentException("Esta version solo permite alquiler.");

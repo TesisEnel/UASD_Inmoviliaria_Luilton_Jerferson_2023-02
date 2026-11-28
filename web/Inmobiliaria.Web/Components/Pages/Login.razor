@@ -29,6 +29,7 @@
             <InputText type="password" class="form-control" @bind-Value="modelo.Password" />
         </div>
         <button class="btn btn-primary" disabled="@enviando">Entrar</button>
+        <p class="mt-3"><a href="/olvide-clave">Olvidé mi contraseña</a></p>
         <p class="mt-4 mb-0 small">¿Aún no tienes cuenta? <a href="/registro/comprador">Regístrate aquí</a></p>
     </EditForm>
 </div>
@@ -47,7 +48,7 @@
             var (datos, mensaje) = await Api.LoginAsync(modelo.Correo, modelo.Password);
             if (datos is null) { error = mensaje; return; }
             Sesion.Iniciar(datos);
-            Nav.NavigateTo(datos.Usuario.Rol == "Vendedor" ? "/mis-propiedades" : "/publicaciones");
+            Nav.NavigateTo(datos.Usuario.Rol == "Administrador" ? "/administracion" : datos.Usuario.Rol == "Vendedor" ? "/mis-propiedades" : "/publicaciones");
         }
         catch (HttpRequestException) { error = "No se pudo conectar. Inténtalo de nuevo."; }
         catch (TaskCanceledException) { error = "La conexión tardó demasiado. Inténtalo de nuevo."; }

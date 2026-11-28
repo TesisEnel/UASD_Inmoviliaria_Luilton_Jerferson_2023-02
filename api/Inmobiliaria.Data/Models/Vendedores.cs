@@ -17,6 +17,20 @@ public partial class Vendedores
 
     public string? NumeroLicencia { get; set; }
 
+    [System.ComponentModel.DataAnnotations.MaxLength(150)]
+    public string? NombrePublico { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(300)]
+    public string? PresentacionPublica { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(30)]
+    public string? TelefonoPublico { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(254)]
+    public string? CorreoPublico { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(1000)]
+    public string? FotoPublicaUrl { get; set; }
+    public bool PerfilPublico { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(64)]
+    public string? FotoArchivo { get; set; }
+
     public bool CuentaAprobada { get; set; }
 
     public string EstadoAprobacion { get; set; } = null!;

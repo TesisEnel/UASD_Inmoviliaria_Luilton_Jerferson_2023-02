@@ -6,7 +6,7 @@
 
 <PageTitle>Propiedades en alquiler</PageTitle>
 
-<div class="catalog-heading"><div><p class="eyebrow">ENCUENTRA TU PRÓXIMO HOGAR</p><h1>Espacios para vivir.</h1><p>Casas y apartamentos en alquiler. Tu próximo capítulo empieza aquí.</p></div><span class="catalog-tag">República Dominicana</span></div>
+<div class="catalog-heading"><div><p class="eyebrow">ENCUENTRA TU PRÓXIMO HOGAR</p><h1>Espacios para vivir.</h1><p>Casas, apartamentos, fincas y solares en alquiler. Tu próximo capítulo empieza aquí.</p></div><span class="catalog-tag">República Dominicana</span></div>
 @if (mensaje is not null) { <div class="alert alert-info" role="status">@mensaje</div> }
 @if (seleccionada is not null)
 {
@@ -33,32 +33,41 @@ else if (items.Count == 0)
 }
 else
 {
-    <div class="row">
+    <div class="catalog-grid">
         @foreach (var p in items)
         {
-            <div class="col-md-4 mb-3">
-                <div class="card h-100">
+            <article class="card property-card">
+                <div class="property-media">
                     <GaleriaPublicacion Id="p.IdPublicacion" Titulo="@p.Titulo" />
-                    <div class="card-body">
-                        <h5 class="card-title">@p.Titulo</h5>
-                        <p class="card-text text-muted">@p.Sector, @p.Ciudad</p>
-                        <p class="card-text">@p.Habitaciones hab. · @p.Banos baños</p>
-                        <p class="fs-5 fw-bold">@p.Moneda @p.Precio.ToString("N2") / mes</p>
-                        @if (Sesion.Usuario?.Rol == "Comprador")
-                        {
-                            <button class="btn btn-primary" disabled="@enviando" @onclick="() => Seleccionar(p)">Solicitar alquiler</button>
-                        }
-                        else if (!Sesion.EstaAutenticado)
-                        {
-                            <a href="/login">Inicia sesión para solicitar</a>
-                        }
+                    <span class="property-status">Disponible</span>
+                    <span class="property-operation">Alquiler</span>
+                </div>
+                <div class="card-body property-body">
+                    <p class="property-overline">TU PRÓXIMO HOGAR</p>
+                    <h2 class="card-title"><a class="property-detail-link" href="@($"/publicaciones/{p.IdPublicacion}")">@p.Titulo</a></h2>
+                    <p class="property-location">@p.Sector, @p.Ciudad</p>
+                    <dl class="property-features">
+                        <div><dt>Habitaciones</dt><dd>@p.Habitaciones</dd></div>
+                        <div><dt>Baños</dt><dd>@p.Banos</dd></div>
+                    </dl>
+                    <div class="property-price-block">
+                        <p class="property-price">@p.Moneda @p.Precio.ToString("N2") <span>/ mes</span></p>
                         @if (p.Deposito is not null)
                         {
-                            <p class="card-text small">Depósito: @p.Moneda @p.Deposito.Value.ToString("N2")</p>
+                            <p class="property-deposit">Depósito: @p.Moneda @p.Deposito.Value.ToString("N2")</p>
                         }
                     </div>
+                    <a class="property-more" href="@($"/publicaciones/{p.IdPublicacion}")">Ver propiedad <span aria-hidden="true">→</span></a>
+                    @if (Sesion.Usuario?.Rol == "Comprador")
+                    {
+                        <button class="btn btn-primary property-action" disabled="@enviando" @onclick="() => Seleccionar(p)">Solicitar alquiler</button>
+                    }
+                    else if (!Sesion.EstaAutenticado)
+                    {
+                        <a class="property-login" href="/login">Inicia sesión para solicitar <span aria-hidden="true">↗</span></a>
+                    }
                 </div>
-            </div>
+            </article>
         }
     </div>
 }

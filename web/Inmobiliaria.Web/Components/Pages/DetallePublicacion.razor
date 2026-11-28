@@ -1,0 +1,96 @@
+@page "/publicaciones/{Id:int}"
+@using Inmobiliaria.Contracts
+@using Inmobiliaria.Web.Services
+@inject InmobiliariaApi Api
+@inject SesionUsuario Sesion
+
+<PageTitle>@(detalle?.Titulo ?? "Detalle del alquiler")</PageTitle>
+<a class="detail-back" href="/publicaciones">← Explorar alquileres</a>
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+else if (cargando)
+{
+    <p role="status">Cargando propiedad…</p>
+}
+else if (detalle is null)
+{
+    <h1>Alquiler no disponible</h1>
+    <p>Esta publicación no existe o ya no está disponible.</p>
+}
+else
+{
+    <header class="detail-heading">
+        <div><p class="eyebrow">ALQUILER · @detalle.TipoPropiedad</p><h1>@detalle.Titulo</h1><p>@detalle.Sector, @detalle.Ciudad · República Dominicana</p></div>
+        <div class="detail-head-price"><span class="eyebrow">DISPONIBLE</span><strong>@Dinero(detalle.Precio)</strong><span>por mes · Publicación #@Id</span></div>
+    </header>
+    <GaleriaDetalle Id="Id" Titulo="@detalle.Titulo" />
+    <div class="detail-columns">
+        <div>
+            <dl class="detail-features">
+                <div><dt><span aria-hidden="true">⌂</span> Habitaciones</dt><dd>@detalle.Habitaciones</dd></div>
+                <div><dt><span aria-hidden="true">◈</span> Baños</dt><dd>@detalle.Banos</dd></div>
+                <div><dt><span aria-hidden="true">P</span> Parqueos</dt><dd>@detalle.Parqueos</dd></div>
+                <div><dt>Superficie</dt><dd>@detalle.MetrosCuadrados.ToString("N0") m²</dd></div>
+            </dl>
+            <section class="detail-description"><h2>Conoce esta propiedad</h2><p>@detalle.Descripcion</p></section>
+            <CalculadoraAlquiler Publicacion="detalle" />
+        </div>
+        <div class="detail-sidebar-stack">
+        @if (detalle.Asesor is not null) { <TarjetaAsesor Asesor="detalle.Asesor" /> }
+        <aside class="rental-sidebar" aria-labelledby="solicitar-titulo">
+            <p class="eyebrow">DA EL PRÓXIMO PASO</p><h2 id="solicitar-titulo">¿Te interesa este hogar?</h2>
+            <p>Envía tu solicitud al vendedor y sigue su estado desde tu cuenta.</p>
+            @if (mensaje is not null) { <div class="alert @(exito ? "alert-success" : "alert-danger")" role="status">@mensaje</div> }
+            @if (exito)
+            {
+                <a class="btn btn-primary" href="/mis-solicitudes">Ver mis solicitudes</a>
+            }
+            else if (Sesion.Usuario?.Rol == "Comprador")
+            {
+                <label for="mensaje-detalle">Mensaje al vendedor (opcional)</label>
+                <textarea id="mensaje-detalle" class="form-control" maxlength="2000" rows="4" @bind="texto" disabled="@enviando"></textarea>
+                <button class="btn btn-primary" disabled="@enviando" @onclick="Solicitar">@(enviando ? "Enviando…" : "Solicitar alquiler")</button>
+            }
+            else if (!Sesion.EstaAutenticado)
+            {
+                <a class="btn btn-primary" href="/login">Inicia sesión para solicitar</a>
+                <a class="detail-register" href="/registro/comprador">Crear cuenta de comprador</a>
+            }
+            else
+            {
+                <p>Las solicitudes se realizan desde una cuenta de comprador.</p>
+            }
+            <small>La solicitud permite iniciar la conversación sobre el alquiler; no realiza ningún pago.</small>
+        </aside>
+        </div>
+    </div>
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    private PublicacionDetalleDto? detalle;
+    private bool cargando = true, enviando, exito;
+    private string? error, mensaje;
+    private string texto = "";
+    private string Dinero(decimal valor) => $"{detalle!.Moneda} {valor:N2}";
+    protected override async Task OnParametersSetAsync()
+    {
+        cargando = true; error = null; detalle = null; mensaje = null; texto = ""; exito = false;
+        try { detalle = await Api.DetallePublicacion(Id); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { error = "No se pudo cargar la propiedad. Inténtalo de nuevo más tarde."; }
+        finally { cargando = false; }
+    }
+    private async Task Solicitar()
+    {
+        if (enviando || exito || detalle is null || Sesion.Token is null) return;
+        enviando = true;
+        try
+        {
+            mensaje = await Api.Enviar(HttpMethod.Post, "api/v1/solicitudes", new SolicitudAlquilerRequest(detalle.IdPublicacion, texto), Sesion.Token);
+            exito = mensaje is null;
+            mensaje ??= "Solicitud enviada. Puedes seguir su estado en Mis solicitudes.";
+        }
+        finally { enviando = false; }
+    }
+}

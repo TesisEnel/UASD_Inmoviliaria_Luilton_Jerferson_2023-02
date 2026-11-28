@@ -1,0 +1,88 @@
+@page "/mi-perfil-asesor"
+@using Inmobiliaria.Contracts
+@using Inmobiliaria.Web.Services
+@inject SesionUsuario Sesion
+@inject InmobiliariaApi Api
+<PageTitle>Mi perfil de asesor</PageTitle>
+<div class="advisor-page-heading"><p class="eyebrow">TU PRESENTACIÓN COMO VENDEDOR</p><h1>Mi perfil de asesor</h1><p>Estos datos identifican al responsable de tus propiedades. Puedes publicarlos u ocultarlos cuando quieras.</p></div>
+@if (Sesion.Usuario?.Rol != "Vendedor")
+{
+    <p>Inicia sesión con una cuenta de vendedor para completar tu perfil.</p><a href="/login">Iniciar sesión</a>
+}
+else if (cargando)
+{
+    <p role="status">Cargando tu perfil…</p>
+}
+else if (modelo is not null)
+{
+    <div class="advisor-edit-grid">
+        <section class="card card-body">
+            @if (error is not null) { <div class="alert alert-danger" role="alert">@error</div> }
+            @if (guardado) { <div class="alert alert-success" role="status">Perfil guardado. @(modelo.Publicar ? "Ya aparece en tus publicaciones disponibles." : "Tus datos de asesor están ocultos al público.")</div> }
+            <EditForm Model="modelo" OnValidSubmit="Guardar">
+                <DataAnnotationsValidator /><ValidationSummary />
+                <fieldset disabled="@enviando">
+                    <label for="asesor-nombre">Nombre público o nombre comercial</label><InputText id="asesor-nombre" class="form-control mb-3" maxlength="150" @bind-Value="modelo.Nombre" />
+                    <label for="asesor-tipo">Soy</label><InputSelect id="asesor-tipo" class="form-select mb-3" @bind-Value="modelo.TipoVendedor"><option value="Particular">Vendedor particular</option><option value="Agente">Agente inmobiliario</option><option value="Inmobiliaria">Inmobiliaria</option></InputSelect>
+                    <label for="asesor-presentacion">Presentación (opcional)</label><InputTextArea id="asesor-presentacion" class="form-control mb-3" maxlength="300" @bind-Value="modelo.Presentacion" />
+                    <label for="asesor-telefono">Teléfono y WhatsApp (opcional)</label><InputText id="asesor-telefono" class="form-control" maxlength="30" @bind-Value="modelo.Telefono" /><small class="form-text mb-3 d-block">Incluye el código de país. Ejemplo: +18095551234.</small>
+                    <label for="asesor-correo">Correo de contacto público (opcional)</label><InputText id="asesor-correo" class="form-control mb-3" maxlength="254" @bind-Value="modelo.Correo" />
+                    <label for="asesor-archivo">Subir foto de perfil desde tu equipo</label><InputFile id="asesor-archivo" OnChange="SubirFoto" accept="image/jpeg,image/png,image/webp" class="form-control" disabled="@enviando" /><small class="form-text mb-3 d-block">JPG, PNG o WebP. Máximo 5 MB. La foto subida se usa antes que el enlace.</small>
+                    @if(mensajeFoto is not null){<p role="status">@mensajeFoto</p>}
+                    <label for="asesor-foto">Enlace HTTPS de tu foto o logotipo (opcional)</label><InputText id="asesor-foto" class="form-control" maxlength="1000" @bind-Value="modelo.FotoUrl" /><small class="form-text mb-3 d-block">Usa un enlace directo a la imagen. Sin foto mostraremos un icono de casa.</small>
+                    <label class="advisor-publish"><InputCheckbox id="asesor-publicar" @bind-Value="modelo.Publicar" /> Mostrar mi nombre, foto y contactos en mis publicaciones</label>
+                    <p class="form-text">Este formulario no cambia tu correo de inicio de sesión ni tu contraseña.</p>
+                    <button class="btn btn-primary" type="submit">@(enviando ? "Guardando…" : "Guardar perfil")</button>
+                    <a href="/mis-propiedades" class="btn btn-link">Mis propiedades</a>
+                </fieldset>
+            </EditForm>
+        </section>
+        <div><p class="eyebrow">VISTA PREVIA · GUARDA PARA APLICAR</p><TarjetaAsesor Asesor="@(new AsesorPublicoDto(modelo.Nombre, modelo.Presentacion, modelo.Telefono, modelo.Correo, FotoVistaPrevia) {FotoSubidaUrl=fotoSubida,TipoVendedor=modelo.TipoVendedor})" /></div>
+    </div>
+}
+else if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+@code {
+    private PerfilAsesorRequest? modelo;
+    private string? error, fotoSubida, mensajeFoto;
+    private bool cargando = true, enviando, guardado;
+    private string? FotoVistaPrevia => Uri.TryCreate(modelo?.FotoUrl, UriKind.Absolute, out var foto) && foto.Scheme == "https" ? foto.AbsoluteUri : null;
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesion.Usuario?.Rol != "Vendedor") { cargando = false; return; }
+        try
+        {
+            var perfil = await Api.Consultar<PerfilAsesorDto>("api/v1/vendedor/perfil", Sesion.Token);
+            if(perfil.TieneFotoSubida)fotoSubida=await Api.FotoAsesorPrivada(Sesion.Token!);
+            modelo = new() { Nombre = perfil.Nombre, Presentacion = perfil.Presentacion, Telefono = perfil.Telefono, Correo = perfil.Correo, FotoUrl = perfil.FotoUrl, Publicar = perfil.Publicar, TipoVendedor=perfil.TipoVendedor };
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { error = "No se pudo cargar tu perfil. Comprueba que la API y la base de datos estén disponibles."; }
+        finally { cargando = false; }
+    }
+    private async Task Guardar()
+    {
+        if (enviando || modelo is null || Sesion.Token is null) return;
+        enviando = true; guardado = false;
+        try
+        {
+            error = await Api.Enviar(HttpMethod.Put, "api/v1/vendedor/perfil", modelo, Sesion.Token);
+            guardado = error is null;
+        }
+        finally { enviando = false; }
+    }
+    private async Task SubirFoto(InputFileChangeEventArgs e)
+    {
+        if(enviando || Sesion.Token is null)return;
+        if(e.File.Size is <=0 or >5*1024*1024){mensajeFoto="Selecciona una foto de hasta 5 MB.";return;}
+        enviando=true;mensajeFoto=null;
+        try
+        {
+            mensajeFoto=await Api.SubirFotoAsesor(e.File,Sesion.Token);
+            if(mensajeFoto is null){fotoSubida=await Api.FotoAsesorPrivada(Sesion.Token);mensajeFoto="Foto subida. Activa la opción de mostrar tu perfil para que la vean los compradores.";}
+        }
+        catch(HttpRequestException){mensajeFoto="La foto se subió, pero no se pudo cargar la vista previa.";}
+        finally{enviando=false;}
+    }
+}

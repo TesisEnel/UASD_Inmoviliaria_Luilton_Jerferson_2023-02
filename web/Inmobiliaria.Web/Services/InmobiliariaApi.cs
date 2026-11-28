@@ -52,12 +52,12 @@ public class InmobiliariaApi(HttpClient http)
         return (await response.Content.ReadFromJsonAsync<T>())!;
     }
 
-    public async Task<string?> Enviar(HttpMethod metodo, string ruta, object? datos, string token)
+    public async Task<string?> Enviar(HttpMethod metodo, string ruta, object? datos, string? token)
     {
         try
         {
             using var request = new HttpRequestMessage(metodo, ruta);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             if (datos is not null) request.Content = JsonContent.Create(datos);
             using var response = await http.SendAsync(request);
             return response.IsSuccessStatusCode ? null : await LeerErrorAsync(response);
@@ -65,6 +65,15 @@ public class InmobiliariaApi(HttpClient http)
         catch (HttpRequestException) { return "No se pudo conectar. Inténtalo de nuevo."; }
         catch (TaskCanceledException) { return "La solicitud tardó demasiado. Actualiza el listado antes de reintentar."; }
     }
+    public async Task<PublicacionDetalleDto?> DetallePublicacion(int id)
+    {
+        using var respuesta = await http.GetAsync($"api/v1/publicaciones/{id}");
+        if (respuesta.StatusCode == HttpStatusCode.NotFound) return null;
+        if (!respuesta.IsSuccessStatusCode)
+            throw new HttpRequestException(await LeerErrorAsync(respuesta));
+        return await respuesta.Content.ReadFromJsonAsync<PublicacionDetalleDto>();
+    }
+
     public async Task<List<PublicacionResumen>> GetPublicacionesAsync()
         => await Consultar<List<PublicacionResumen>>("api/v1/publicaciones") ?? [];
 
@@ -106,6 +115,7 @@ public class InmobiliariaApi(HttpClient http)
     // Convierte la respuesta de error de la API en un texto para mostrar.
     private static async Task<string> LeerErrorAsync(HttpResponseMessage resp)
     {
+        if (resp.StatusCode == HttpStatusCode.TooManyRequests) return "Demasiados intentos. Espera unos minutos antes de volver a intentarlo.";
         if (resp.StatusCode == HttpStatusCode.Unauthorized) return "Tu sesión no es válida. Inicia sesión nuevamente.";
         if (resp.StatusCode == HttpStatusCode.Forbidden) return "No tienes permiso para esta operación o tu cuenta está pendiente de aprobación.";
         try
@@ -123,5 +133,26 @@ public class InmobiliariaApi(HttpClient http)
         }
         catch { }
         return $"Error {(int)resp.StatusCode}.";
+    }
+    public async Task<string?> SubirFotoAsesor(Microsoft.AspNetCore.Components.Forms.IBrowserFile archivo,string token)
+    {
+        try
+        {
+            using var contenido=new MultipartFormDataContent();
+            contenido.Add(new StreamContent(archivo.OpenReadStream(5*1024*1024)),"archivo","foto");
+            using var request=new HttpRequestMessage(HttpMethod.Post,"api/v1/vendedor/perfil/foto") {Content=contenido};
+            request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+            using var response=await http.SendAsync(request);
+            return response.IsSuccessStatusCode?null:await LeerErrorAsync(response);
+        }
+        catch(Exception ex) when(ex is HttpRequestException or IOException or TaskCanceledException)
+        {return "No se pudo subir la foto. Inténtalo de nuevo.";}
+    }
+    public async Task<string> FotoAsesorPrivada(string token)
+    {
+        using var request=new HttpRequestMessage(HttpMethod.Get,"api/v1/vendedor/perfil/foto");
+        request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+        using var response=await http.SendAsync(request);response.EnsureSuccessStatusCode();
+        return "data:image/jpeg;base64,"+Convert.ToBase64String(await response.Content.ReadAsByteArrayAsync());
     }
 }

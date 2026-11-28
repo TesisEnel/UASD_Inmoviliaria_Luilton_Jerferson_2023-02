@@ -15,6 +15,7 @@ public interface IPropiedadRepository
     Task<List<ProvinciaDto>> Provincias();
     Task<PropiedadPublicable?> BuscarPublicable(int idVendedor, int idPropiedad);
     Task<int> Publicar(PublicacionRequest solicitud, DateTime ahora);
+    Task<PublicacionDetalleDto?> DetallePublico(int idPublicacion, DateTime ahora);
     Task<List<PublicacionResumenDto>> Catalogo(string? moneda, int pagina, DateTime ahora);
 }
 

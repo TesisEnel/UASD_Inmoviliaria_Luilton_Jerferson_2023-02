@@ -15,6 +15,10 @@ builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddScoped<AccesoService>();
 builder.Services.AddScoped<CuentasService>();
+builder.Services.AddScoped<PerfilAsesorService>();
+builder.Services.AddScoped<RecuperacionService>();
+builder.Services.AddScoped<AdministracionService>();
+builder.Services.AddScoped<ICorreoRecuperacion, CorreoRecuperacion>();
 builder.Services.AddScoped<PublicacionesService>();
 builder.Services.AddScoped<SolicitudesService>();
 builder.Services.AddScoped<VisitasService>();
@@ -45,7 +49,7 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         ClockSkew = TimeSpan.FromSeconds(30)
     });
 builder.Services.AddAuthorization();
-builder.Services.AddRateLimiter(o=>{o.RejectionStatusCode=429;o.GlobalLimiter=PartitionedRateLimiter.Create<HttpContext,string>(ctx=>RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));});
+builder.Services.AddRateLimiter(o=>{o.AddPolicy("recuperacion", ctx=>RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",_=>new FixedWindowRateLimiterOptions {PermitLimit=5,Window=TimeSpan.FromMinutes(15),QueueLimit=0}));o.RejectionStatusCode=429;o.GlobalLimiter=PartitionedRateLimiter.Create<HttpContext,string>(ctx=>RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));});
 builder.Services.AddOpenApi();
 var app=builder.Build();
 _ = app.Services.GetRequiredService<ClaveJwt>();
@@ -55,6 +59,16 @@ if (app.Environment.IsDevelopment())
         app.Logger.LogInformation("Contexto EF Core activo: {Contexto}", Inmobiliaria.Data.DependencyInjection.NombreContexto);
     app.MapOpenApi();
     app.MapScalarApiReference();
+}
+if(args.Contains("--crear-admin"))
+{
+    using var scope=app.Services.CreateScope();
+    var correo=builder.Configuration["Bootstrap:Email"] ?? "";
+    var password=builder.Configuration["Bootstrap:Password"] ?? "";
+    if(!await scope.ServiceProvider.GetRequiredService<AdministracionService>().CrearAdministrador(correo,password))
+        throw new InvalidOperationException("Ese correo ya está registrado. Usa otro correo para la nueva cuenta administradora.");
+    Console.WriteLine("Administrador creado con permiso Completo. Ya puedes iniciar sesión en la web.");
+    return;
 }
 if (args.Contains("--bootstrap-admin"))
 {

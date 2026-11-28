@@ -18,6 +18,9 @@ public sealed class AccesoService(ICuentasRepository cuentas)
         if (await cuentas.EstaSuspendida(id, DateTime.UtcNow))
             throw new UnauthorizedAccessException("Cuenta suspendida.");
 
+        var version = principal.FindFirst("versionSesion")?.Value;
+        if ((version is not null && !int.TryParse(version, out _)) || (version ?? "0") != cuenta.Usuario.VersionSesion.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            throw new UnauthorizedAccessException("La sesión ha expirado. Inicia sesión nuevamente.");
         return cuenta.Usuario;
     }
 

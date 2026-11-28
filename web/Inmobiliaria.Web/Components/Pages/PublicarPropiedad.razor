@@ -20,7 +20,7 @@ else
             <fieldset class="col-md-6" disabled="@enviando">
                 <label for="precio">Precio mensual</label><InputNumber id="precio" class="form-control mb-3" @bind-Value="modelo.Precio" />
                 <label for="moneda">Moneda</label><InputSelect id="moneda" class="form-select mb-3" @bind-Value="modelo.Moneda"><option>DOP</option><option>USD</option></InputSelect>
-                <label for="deposito">Depósito (opcional)</label><InputNumber id="deposito" class="form-control mb-3" @bind-Value="modelo.Deposito" />
+                <label for="deposito">Depósito total en dinero (opcional)</label><InputNumber id="deposito" class="form-control mb-3" @bind-Value="modelo.Deposito" aria-describedby="deposito-ayuda" /><small id="deposito-ayuda" class="form-text mb-3 d-block">Escribe el importe total, no la cantidad de meses. Para dos meses de 25,000, escribe 50,000.</small>
                 <label for="mantenimiento">Mantenimiento mensual (opcional)</label><InputNumber id="mantenimiento" class="form-control mb-3" @bind-Value="modelo.MantenimientoMensual" />
                 <button type="submit" class="btn btn-primary">@(enviando ? "Publicando…" : "Publicar alquiler")</button><a href="/mis-propiedades" class="btn btn-link">Volver</a>
             </fieldset>

@@ -109,7 +109,7 @@ internal sealed class PropiedadRepository(ContextoDatos db) : IPropiedadReposito
     }
 
     public Task<List<TipoPropiedadDto>> TiposDeAlquiler() => db.TiposPropiedad.AsNoTracking()
-        .Where(t => t.Nombre == "Apartamento" || t.Nombre == "Casa")
+        .Where(t => t.Nombre == "Apartamento" || t.Nombre == "Casa" || t.Nombre == "Finca" || t.Nombre == "Solar")
         .Select(t => new TipoPropiedadDto(t.IdTipoPropiedad, t.Nombre)).ToListAsync();
 
     public Task<List<ProvinciaDto>> Provincias() => db.Provincias.AsNoTracking().OrderBy(p => p.Nombre)
@@ -146,27 +146,48 @@ internal sealed class PropiedadRepository(ContextoDatos db) : IPropiedadReposito
         return publicacion.IdPublicacion;
     }
 
-    public Task<List<PublicacionResumenDto>> Catalogo(string? moneda, int pagina, DateTime ahora)
-    {
-        var consulta =
-            from anuncio in db.Publicaciones.AsNoTracking()
-            join propiedad in db.Propiedades on anuncio.IdPropiedad equals propiedad.IdPropiedad
-            join vendedor in db.Vendedores on propiedad.IdVendedor equals vendedor.IdVendedor
-            join usuario in db.Usuarios on vendedor.IdUsuario equals usuario.IdUsuario
-            join tipo in db.TiposPropiedad on propiedad.IdTipoPropiedad equals tipo.IdTipoPropiedad
-            where anuncio.TipoOperacion == "Alquiler" && anuncio.EstadoPublicacion == "Publicada"
-                && propiedad.EliminadoEn == null && propiedad.EstadoPropiedad == "Disponible" && vendedor.CuentaAprobada
-                && vendedor.EstadoAprobacion == "Aprobado" && usuario.EstadoCuenta == "Activa"
-                && (tipo.Nombre == "Apartamento" || tipo.Nombre == "Casa")
-                && (moneda == null || anuncio.Moneda == moneda)
-                && !db.Suspensiones.Any(s => s.IdUsuario == usuario.IdUsuario && s.Activa
-                    && s.FechaInicio <= ahora && (s.FechaFin == null || s.FechaFin > ahora))
-            orderby anuncio.IdPublicacion descending
-            select new PublicacionResumenDto(anuncio.IdPublicacion, propiedad.Titulo, propiedad.Ciudad,
-                propiedad.Sector, propiedad.Habitaciones, propiedad.Banos, anuncio.Precio, anuncio.Moneda,
-                anuncio.Deposito, anuncio.MantenimientoMensual);
+    public Task<List<PublicacionResumenDto>> Catalogo(string? moneda, int pagina, DateTime ahora) =>
+        Publicas(ahora).Where(p => moneda == null || p.Anuncio.Moneda == moneda)
+            .OrderByDescending(p => p.Anuncio.IdPublicacion)
+            .Skip((pagina - 1) * 20).Take(20)
+            .Select(p => new PublicacionResumenDto(p.Anuncio.IdPublicacion, p.Propiedad.Titulo,
+                p.Propiedad.Ciudad, p.Propiedad.Sector, p.Propiedad.Habitaciones, p.Propiedad.Banos,
+                p.Anuncio.Precio, p.Anuncio.Moneda, p.Anuncio.Deposito, p.Anuncio.MantenimientoMensual))
+            .ToListAsync();
 
-        return consulta.Skip((pagina - 1) * 20).Take(20).ToListAsync();
+    public Task<PublicacionDetalleDto?> DetallePublico(int idPublicacion, DateTime ahora) =>
+        Publicas(ahora).Where(p => p.Anuncio.IdPublicacion == idPublicacion)
+            .Select(p => new PublicacionDetalleDto(p.Anuncio.IdPublicacion, p.Propiedad.Titulo,
+                p.Propiedad.Descripcion, p.Tipo.Nombre, p.Propiedad.Ciudad, p.Propiedad.Sector,
+                p.Propiedad.Habitaciones, p.Propiedad.Banos, p.Propiedad.Parqueos, p.Propiedad.MetrosCuadrados,
+                p.Anuncio.Precio, p.Anuncio.Moneda, p.Anuncio.Deposito, p.Anuncio.MantenimientoMensual)
+            {
+                Asesor = p.Vendedor.PerfilPublico ? new AsesorPublicoDto(p.Vendedor.NombrePublico ?? "Vendedor",
+                    p.Vendedor.PresentacionPublica, p.Vendedor.TelefonoPublico, p.Vendedor.CorreoPublico, p.Vendedor.FotoPublicaUrl) { TipoVendedor = p.Vendedor.TipoVendedor, FotoSubidaUrl = p.Vendedor.FotoArchivo == null ? null : "/api/v1/asesores/" + p.Vendedor.IdVendedor + "/foto/" + p.Vendedor.FotoArchivo } : null
+            })
+            .SingleOrDefaultAsync();
+
+    // Catálogo y detalle comparten las mismas restricciones de visibilidad pública.
+    private IQueryable<PublicacionVisible> Publicas(DateTime ahora) =>
+        from anuncio in db.Publicaciones.AsNoTracking()
+        join propiedad in db.Propiedades on anuncio.IdPropiedad equals propiedad.IdPropiedad
+        join vendedor in db.Vendedores on propiedad.IdVendedor equals vendedor.IdVendedor
+        join usuario in db.Usuarios on vendedor.IdUsuario equals usuario.IdUsuario
+        join tipo in db.TiposPropiedad on propiedad.IdTipoPropiedad equals tipo.IdTipoPropiedad
+        where anuncio.TipoOperacion == "Alquiler" && anuncio.EstadoPublicacion == "Publicada"
+            && propiedad.EliminadoEn == null && propiedad.EstadoPropiedad == "Disponible" && vendedor.CuentaAprobada
+            && vendedor.EstadoAprobacion == "Aprobado" && usuario.EstadoCuenta == "Activa"
+            && (tipo.Nombre == "Apartamento" || tipo.Nombre == "Casa" || tipo.Nombre == "Finca" || tipo.Nombre == "Solar")
+            && !db.Suspensiones.Any(s => s.IdUsuario == usuario.IdUsuario && s.Activa
+                && s.FechaInicio <= ahora && (s.FechaFin == null || s.FechaFin > ahora))
+        select new PublicacionVisible { Anuncio = anuncio, Propiedad = propiedad, Tipo = tipo, Vendedor = vendedor };
+
+    private sealed class PublicacionVisible
+    {
+        public Publicaciones Anuncio { get; init; } = null!;
+        public Propiedades Propiedad { get; init; } = null!;
+        public TiposPropiedad Tipo { get; init; } = null!;
+        public Vendedores Vendedor { get; init; } = null!;
     }
 
     private IQueryable<Propiedades> Propias(int idVendedor) => db.Propiedades.Where(p => p.IdVendedor == idVendedor && p.EliminadoEn == null);

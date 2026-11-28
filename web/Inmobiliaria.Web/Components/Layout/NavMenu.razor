@@ -8,7 +8,8 @@
 <nav class="@(abierto ? "site-nav open" : "site-nav")" aria-label="Principal">
 <NavLink href="/" Match="NavLinkMatch.All" @onclick="Cerrar">Inicio</NavLink>
 <NavLink href="/publicaciones" @onclick="Cerrar">Explorar alquileres</NavLink>
-@if(Sesion.Usuario?.Rol == "Vendedor") { <NavLink href="/mis-propiedades" @onclick="Cerrar">Mis propiedades</NavLink><NavLink href="/archivo" @onclick="Cerrar">Administrar</NavLink> }
+@if(Sesion.Usuario?.Rol == "Vendedor") { <NavLink href="/mis-propiedades" @onclick="Cerrar">Mis propiedades</NavLink><NavLink href="/mi-perfil-asesor" @onclick="Cerrar">Mi perfil</NavLink><NavLink href="/archivo" @onclick="Cerrar">Administrar</NavLink> }
+@if(Sesion.Usuario?.Rol == "Administrador") { <NavLink href="/administracion" @onclick="Cerrar">Panel de administración</NavLink> }
 @if(Sesion.Usuario?.Rol is "Comprador" or "Vendedor") { <NavLink href="/mis-solicitudes" @onclick="Cerrar">Solicitudes</NavLink> }
 <div class="nav-account">
 @if(Sesion.EstaAutenticado){<NavLink href="/notificaciones" @onclick="Cerrar">Notificaciones</NavLink>}

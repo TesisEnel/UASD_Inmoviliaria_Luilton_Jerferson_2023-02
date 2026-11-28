@@ -44,7 +44,7 @@ internal sealed class SolicitudesRepository(ContextoDatos db) : ISolicitudesRepo
             where anuncio.IdPublicacion == solicitud.IdPublicacion && anuncio.TipoOperacion == "Alquiler"
                 && propiedad.EliminadoEn == null && anuncio.EstadoPublicacion == "Publicada" && propiedad.EstadoPropiedad == "Disponible"
                 && vendedor.CuentaAprobada && vendedor.EstadoAprobacion == "Aprobado" && usuario.EstadoCuenta == "Activa"
-                && (tipo.Nombre == "Casa" || tipo.Nombre == "Apartamento")
+                && (tipo.Nombre == "Casa" || tipo.Nombre == "Apartamento" || tipo.Nombre == "Finca" || tipo.Nombre == "Solar")
                 && !db.Suspensiones.Any(s => s.IdUsuario == usuario.IdUsuario && s.Activa && s.FechaInicio <= ahora
                     && (s.FechaFin == null || s.FechaFin > ahora))
             select anuncio.IdPublicacion).AnyAsync();

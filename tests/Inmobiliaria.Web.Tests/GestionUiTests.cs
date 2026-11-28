@@ -1,0 +1,121 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Bunit;
+using Inmobiliaria.Contracts;
+using Inmobiliaria.Web.Components.Pages;
+using Inmobiliaria.Web.Services;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+namespace Inmobiliaria.Web.Tests;
+public sealed class GestionUiTests
+{
+    private static JsonElement Json(object? valor)=>JsonSerializer.SerializeToElement(valor);
+    private sealed class ApiPrueba : HttpMessageHandler
+    {
+        public string? UltimaRuta {get;private set;}
+        public string? Token {get;private set;}
+        public AdminCambioRequest? Cambio {get;private set;}
+        public RestablecerClaveRequest? Clave {get;private set;}
+        public bool FotoSubida {get;private set;}
+        public bool Error {get;set;}
+        public HttpStatusCode Fallo {get;set;}=HttpStatusCode.Conflict;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)
+        {
+            UltimaRuta=request.RequestUri!.AbsolutePath;Token=request.Headers.Authorization?.Parameter;
+            if(Error)return new(Fallo) {Content=JsonContent.Create(new {mensaje="Operación rechazada"})};
+            if(request.Method==HttpMethod.Put && UltimaRuta.Contains("administracion"))
+            {Cambio=await request.Content!.ReadFromJsonAsync<AdminCambioRequest>(cancellationToken);return new(HttpStatusCode.NoContent);}
+            if(request.Method==HttpMethod.Post)
+            {
+                if(UltimaRuta.EndsWith("restablecer-clave"))Clave=await request.Content!.ReadFromJsonAsync<RestablecerClaveRequest>(cancellationToken);
+                if(UltimaRuta.EndsWith("perfil/foto")){Assert.Single((MultipartFormDataContent)request.Content!);FotoSubida=true;}
+                return new(HttpStatusCode.Accepted);
+            }
+            if(UltimaRuta.EndsWith("perfil/foto"))return new(HttpStatusCode.OK) {Content=new ByteArrayContent([1,2,3])};
+            if(UltimaRuta.EndsWith("vendedor/perfil"))return new(HttpStatusCode.OK) {Content=JsonContent.Create(new PerfilAsesorDto("Ana",null,null,null,null,false))};
+            var columnas=new List<AdminColumnaDto>
+            {
+                new("IdPropiedad","entero",false,true,null,true),new("Titulo","texto",true,true,150,false),
+                new("Precio","decimal",true,true,null,false),new("Activa","booleano",true,true,null,false),
+                new("FechaCreacion","fecha",true,true,null,false),new("Habitaciones","entero",true,true,null,false),
+                new("Descripcion","texto",true,true,1000,false),new("Nota","texto",true,false,100,false)
+            };
+            object datos=UltimaRuta=="/api/v1/administracion"?new List<AdminTablaDto> {new("Propiedades",columnas)}:
+                new AdminPaginaDto("Propiedades",1,1,[new() { ["IdPropiedad"]=Json(1),["Titulo"]=Json("Casa"),["Precio"]=Json(15000m),["Activa"]=Json(true),["FechaCreacion"]=Json(new DateTime(2026,1,1)),["Habitaciones"]=Json(2),["Descripcion"]=Json("Amplia"),["Nota"]=Json("Nota anterior") }]);
+            return new(HttpStatusCode.OK) {Content=JsonContent.Create(datos)};
+        }
+    }
+    private static ApiPrueba Preparar(BunitContext context,string? rol=null)
+    {
+        context.JSInterop.Mode=JSRuntimeMode.Loose;var api=new ApiPrueba();var sesion=new SesionUsuario();
+        if(rol is not null)sesion.Iniciar(new("token",DateTime.UtcNow.AddMinutes(30),new(1,"Ana","Perez",rol)));
+        context.Services.AddSingleton(sesion);context.Services.AddSingleton(new InmobiliariaApi(new HttpClient(api) {BaseAddress=new Uri("http://localhost")}));return api;
+    }
+    [Fact]
+    public void OlvideClave_EnvioPublicoNoRevelaExistenciaDeCuenta()
+    {
+        using var context=new BunitContext();var api=Preparar(context);var page=context.Render<OlvideClave>();
+        page.Find("input").Change("ana@example.test");page.Find("form").Submit();
+        page.WaitForAssertion(()=>Assert.Contains("Si existe una cuenta activa",page.Markup));
+        Assert.Equal("/api/v1/auth/olvide-clave",api.UltimaRuta);Assert.Null(api.Token);
+    }
+    [Fact]
+    public void Restablecer_ConfirmaClaveAntesDeEnviarTokenYContraseña()
+    {
+        using var context=new BunitContext();var api=Preparar(context);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("/restablecer-clave?correo=ana%40example.test&token="+new string('A',64));
+        var page=context.Render<RestablecerClave>();
+        page.Find("#nueva-clave").Change("Nueva-clave-2026!");page.Find("#confirmar-clave").Change("otra-clave-2026!");page.Find("form").Submit();
+        Assert.Null(api.Clave);Assert.Contains("Las contraseñas no coinciden",page.Markup);
+        page.Find("#confirmar-clave").Change("Nueva-clave-2026!");page.Find("form").Submit();
+        page.WaitForAssertion(()=>Assert.Contains("Contraseña actualizada",page.Markup));
+        Assert.Equal(new string('A',64),api.Clave!.Token);Assert.Equal("ana@example.test",api.Clave.Correo);
+    }
+    [Fact]
+    public void Restablecer_SinEnlaceMuestraComoSolicitarOtro()
+    {
+        using var context=new BunitContext();Preparar(context);var page=context.Render<RestablecerClave>();
+        Assert.Empty(page.FindAll("form"));Assert.NotNull(page.Find("a[href='/olvide-clave']"));
+    }
+    [Fact]
+    public void Perfil_SubeFotoConSesionYActualizaVistaPrevia()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Vendedor");var page=context.Render<MiPerfilAsesor>();
+        page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("foto","foto.png"));
+        page.WaitForAssertion(()=>Assert.True(api.FotoSubida));Assert.Equal("token",api.Token);
+        page.WaitForAssertion(()=>Assert.StartsWith("data:image/jpeg;base64,",page.Find(".advisor-photo").GetAttribute("src")));
+    }
+    [Fact]
+    public void Admin_EditaValoresTipadosSinCambiarLaClaveDelRegistro()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");var page=context.Render<Administracion>();
+        page.Find("#admin-tabla").Change("Propiedades");page.FindAll("button").Single(b=>b.TextContent=="Editar").Click();
+        page.Find("#campo-Titulo").Change("Finca corregida");page.Find("#campo-Precio").Change("25000.50");page.Find("#campo-Activa").Change("false");
+        page.Find("#campo-FechaCreacion").Change("2026-02-01T10:00:00");page.Find("#campo-Habitaciones").Change("3");page.Find("#campo-Descripcion").Change("Nueva descripción");page.Find("#campo-Nota").Change("");
+        page.FindAll("button").Single(b=>b.TextContent=="Guardar cambios").Click();page.WaitForAssertion(()=>Assert.NotNull(api.Cambio));
+        Assert.Equal(1,api.Cambio!.Claves["IdPropiedad"].GetInt32());Assert.False(api.Cambio.Valores.ContainsKey("IdPropiedad"));
+        Assert.Equal(25000.50m,api.Cambio.Valores["Precio"].GetDecimal());Assert.False(api.Cambio.Valores["Activa"].GetBoolean());
+        Assert.Equal(JsonValueKind.Null,api.Cambio.Valores["Nota"].ValueKind);Assert.Contains("registrados en el historial",page.Markup);
+    }
+    [Fact]
+    public void Admin_SinCambiosNoEnviaMutacion()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");var page=context.Render<Administracion>();
+        page.Find("#admin-tabla").Change("Propiedades");page.FindAll("button").Single(b=>b.TextContent=="Editar").Click();
+        page.FindAll("button").Single(b=>b.TextContent=="Guardar cambios").Click();Assert.Null(api.Cambio);Assert.Contains("No hay cambios",page.Markup);
+    }
+    [Fact]
+    public void Panel_NoSeMuestraAlComprador()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Comprador");var page=context.Render<Administracion>();
+        Assert.Empty(page.FindAll("select"));Assert.Null(api.UltimaRuta);
+    }
+    [Fact]
+    public void Panel_ErrorDePermisosNoAnunciaCargaPermanente()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");api.Error=true;api.Fallo=HttpStatusCode.Forbidden;
+        var page=context.Render<Administracion>();Assert.Contains("No tienes permiso",page.Markup);Assert.DoesNotContain("Cargando panel",page.Markup);
+    }
+}

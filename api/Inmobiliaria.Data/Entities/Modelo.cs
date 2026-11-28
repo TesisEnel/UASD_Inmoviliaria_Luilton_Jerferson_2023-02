@@ -28,6 +28,10 @@ public sealed class Usuarios
     public string Correo { get; set; } = "";
     [MaxLength(1000)]
     public string PasswordHash { get; set; } = "";
+    [System.ComponentModel.DataAnnotations.MaxLength(64), System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+    public string? RecuperacionHash { get; set; }
+    public DateTime? RecuperacionExpiraEn { get; set; }
+    public int VersionSesion { get; set; }
     [MaxLength(30)]
     public string Telefono { get; set; } = "";
     [MaxLength(1000)]
@@ -68,6 +72,20 @@ public sealed class Vendedores
     public string? NombreComercial { get; set; }
     [MaxLength(100)]
     public string? NumeroLicencia { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(150)]
+    public string? NombrePublico { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(300)]
+    public string? PresentacionPublica { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(30)]
+    public string? TelefonoPublico { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(254)]
+    public string? CorreoPublico { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(1000)]
+    public string? FotoPublicaUrl { get; set; }
+    public bool PerfilPublico { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(64)]
+    public string? FotoArchivo { get; set; }
+
     public bool CuentaAprobada { get; set; }
     [MaxLength(20)]
     public string EstadoAprobacion { get; set; } = "";

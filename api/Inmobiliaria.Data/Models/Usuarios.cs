@@ -16,6 +16,10 @@ public partial class Usuarios
     public string Correo { get; set; } = null!;
 
     public string PasswordHash { get; set; } = null!;
+    [System.ComponentModel.DataAnnotations.MaxLength(64), System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+    public string? RecuperacionHash { get; set; }
+    public DateTime? RecuperacionExpiraEn { get; set; }
+    public int VersionSesion { get; set; }
 
     public string Telefono { get; set; } = null!;
 
