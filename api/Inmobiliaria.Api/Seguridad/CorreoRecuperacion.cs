@@ -15,7 +15,6 @@ public sealed class CorreoRecuperacion(IConfiguration config, IWebHostEnvironmen
         var link=$"{Web.TrimEnd('/')}/restablecer-clave?correo={Uri.EscapeDataString(correo)}&token={token}";
         using var mensaje=new MailMessage(config["Correo:Remitente"] ?? "desarrollo@inmobiliaria.test",correo)
         { Subject="Restablece tu contraseña de Inmobiliaria", Body=$"Abre este enlace para elegir una contraseña nueva. Caduca en 30 minutos y se puede usar una sola vez.\n\n{link}\n\nSi no lo solicitaste, ignora este mensaje.".Replace("\n",Environment.NewLine) };
-        using var smtp=new SmtpClient();
         if (!Smtp)
         {
             var carpeta=config["Correo:CarpetaDesarrollo"] ?? Path.Combine(entorno.ContentRootPath,"App_Data","correos");
@@ -23,11 +22,11 @@ public sealed class CorreoRecuperacion(IConfiguration config, IWebHostEnvironmen
             await File.WriteAllTextAsync(Path.Combine(carpeta,Guid.NewGuid().ToString("N")+".txt"),$"Para: {correo}{Environment.NewLine}{mensaje.Body}");
             return;
         }
-        else
+        using var smtp=new SmtpClient(config["Correo:Host"]!,config.GetValue("Correo:Puerto",587))
         {
-            smtp.Host=config["Correo:Host"]!; smtp.Port=config.GetValue("Correo:Puerto",587); smtp.EnableSsl=true;
-            smtp.Credentials=new NetworkCredential(config["Correo:Usuario"],config["Correo:Password"]);
-        }
+            EnableSsl=true,
+            Credentials=new NetworkCredential(config["Correo:Usuario"],config["Correo:Password"])
+        };
         using var plazo=new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await smtp.SendMailAsync(mensaje,plazo.Token);
     }

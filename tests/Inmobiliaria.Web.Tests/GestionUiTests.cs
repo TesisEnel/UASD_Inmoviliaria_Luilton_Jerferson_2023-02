@@ -19,11 +19,13 @@ public sealed class GestionUiTests
         public AdminCambioRequest? Cambio {get;private set;}
         public RestablecerClaveRequest? Clave {get;private set;}
         public bool FotoSubida {get;private set;}
+        public int TotalDatos {get;set;}=1;
+        public string? Consulta {get;private set;}
         public bool Error {get;set;}
         public HttpStatusCode Fallo {get;set;}=HttpStatusCode.Conflict;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)
         {
-            UltimaRuta=request.RequestUri!.AbsolutePath;Token=request.Headers.Authorization?.Parameter;
+            UltimaRuta=request.RequestUri!.AbsolutePath;Consulta=request.RequestUri.Query;Token=request.Headers.Authorization?.Parameter;
             if(Error)return new(Fallo) {Content=JsonContent.Create(new {mensaje="Operación rechazada"})};
             if(request.Method==HttpMethod.Put && UltimaRuta.Contains("administracion"))
             {Cambio=await request.Content!.ReadFromJsonAsync<AdminCambioRequest>(cancellationToken);return new(HttpStatusCode.NoContent);}
@@ -43,7 +45,7 @@ public sealed class GestionUiTests
                 new("Descripcion","texto",true,true,1000,false),new("Nota","texto",true,false,100,false)
             };
             object datos=UltimaRuta=="/api/v1/administracion"?new List<AdminTablaDto> {new("Propiedades",columnas)}:
-                new AdminPaginaDto("Propiedades",1,1,[new() { ["IdPropiedad"]=Json(1),["Titulo"]=Json("Casa"),["Precio"]=Json(15000m),["Activa"]=Json(true),["FechaCreacion"]=Json(new DateTime(2026,1,1)),["Habitaciones"]=Json(2),["Descripcion"]=Json("Amplia"),["Nota"]=Json("Nota anterior") }]);
+                new AdminPaginaDto("Propiedades",1,TotalDatos,[new() { ["IdPropiedad"]=Json(1),["Titulo"]=Json("Casa"),["Precio"]=Json(15000m),["Activa"]=Json(true),["FechaCreacion"]=Json(new DateTime(2026,1,1)),["Habitaciones"]=Json(2),["Descripcion"]=Json("Amplia"),["Nota"]=Json("Nota anterior") }]);
             return new(HttpStatusCode.OK) {Content=JsonContent.Create(datos)};
         }
     }
@@ -117,5 +119,41 @@ public sealed class GestionUiTests
     {
         using var context=new BunitContext();var api=Preparar(context,"Administrador");api.Error=true;api.Fallo=HttpStatusCode.Forbidden;
         var page=context.Render<Administracion>();Assert.Contains("No tienes permiso",page.Markup);Assert.DoesNotContain("Cargando panel",page.Markup);
+    }
+
+    [Fact]
+    public void Admin_NoAnunciaGuardadoSiLaApiRechazaLaEdicion()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");var page=context.Render<Administracion>();
+        page.Find("#admin-tabla").Change("Propiedades");page.FindAll("button").Single(b=>b.TextContent=="Editar").Click();
+        page.Find("#campo-Titulo").Change("Corrección pendiente");api.Error=true;
+        page.FindAll("button").Single(b=>b.TextContent=="Guardar cambios").Click();
+        page.WaitForAssertion(()=>Assert.Contains("Operación rechazada",page.Markup));Assert.DoesNotContain("Cambios guardados",page.Markup);
+        Assert.NotNull(page.Find("#campo-Titulo"));
+    }
+    [Fact]
+    public void Admin_BusquedaReiniciaPaginaYPermiteRecorrerResultados()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");api.TotalDatos=45;var page=context.Render<Administracion>();
+        page.Find("#admin-tabla").Change("Propiedades");page.FindAll("button").Single(b=>b.TextContent=="Siguiente").Click();
+        page.WaitForAssertion(()=>Assert.Contains("pagina=2",api.Consulta));
+        page.FindAll("button").Single(b=>b.TextContent=="Anterior").Click();page.WaitForAssertion(()=>Assert.Contains("pagina=1",api.Consulta));
+        page.Find("#admin-buscar").Change("Casa Nagua");page.FindAll("button").Single(b=>b.TextContent=="Buscar / actualizar").Click();
+        page.WaitForAssertion(()=>Assert.Contains("buscar=Casa%20Nagua",api.Consulta));Assert.Contains("pagina=1",api.Consulta);
+    }
+    [Fact]
+    public void Admin_EntradaNumericaInvalidaNoSeEnviaALaApi()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");var page=context.Render<Administracion>();
+        page.Find("#admin-tabla").Change("Propiedades");page.FindAll("button").Single(b=>b.TextContent=="Editar").Click();
+        page.Find("#campo-Habitaciones").Change("no-numero");page.FindAll("button").Single(b=>b.TextContent=="Guardar cambios").Click();
+        Assert.Null(api.Cambio);Assert.Contains("Revisa el formato",page.Markup);
+    }
+    [Fact]
+    public void OlvideClave_ErrorDeServicioNoAnunciaEnvio()
+    {
+        using var context=new BunitContext();var api=Preparar(context);api.Error=true;api.Fallo=HttpStatusCode.ServiceUnavailable;
+        var page=context.Render<OlvideClave>();page.Find("input").Change("ana@example.test");page.Find("form").Submit();
+        page.WaitForAssertion(()=>Assert.Contains("Operación rechazada",page.Markup));Assert.DoesNotContain("Si existe una cuenta activa",page.Markup);
     }
 }
