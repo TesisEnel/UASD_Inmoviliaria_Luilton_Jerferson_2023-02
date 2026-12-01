@@ -12,6 +12,7 @@ using Scalar.AspNetCore;
 
 var builder=WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
+builder.Services.AddSingleton<Inmobiliaria.Api.AlmacenImagenes>();
 builder.Services.AddProblemDetails();
 builder.Services.AddScoped<AccesoService>();
 builder.Services.AddScoped<CuentasService>();

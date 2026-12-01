@@ -2,13 +2,25 @@ package com.inmobiliaria.android
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -32,29 +44,125 @@ internal fun ConnectionPage(base: String, save: (String) -> Unit) {
 }
 
 @Composable
-internal fun LoginPage(api: Api, register: (String) -> Unit, onLogin: (Session) -> Unit) {
-    var email by remember { mutableStateOf("") }
+internal fun LoginPage(
+    api: Api,
+    register: (String) -> Unit,
+    explore: () -> Unit,
+    recover: (String) -> Unit,
+    onLogin: (Session) -> Unit
+) {
+    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     val op = remember { Operation() }
     val scope = rememberCoroutineScope()
-    Page(header = {
-        Heading("Accede a tu cuenta")
-        TextBox("Correo", email, { email = it }, 254, keyboard = KeyboardType.Email)
-        TextBox("Contraseña", password, { password = it }, 128, password = true, keyboard = KeyboardType.Password)
-        Feedback(op)
-        Button(enabled = !op.busy, onClick = {
-            scope.launch {
-                op.run {
-                    require(email.isNotBlank() && password.isNotBlank()) { "Introduce el correo y la contraseña." }
-                    val body = JSONObject(api.send("auth/login", json("correo" to email.trim(), "password" to password)))
-                    val user = body.getJSONObject("usuario")
-                    onLogin(Session(body.getString("accessToken"), user.getString("nombre"), user.getString("rol")))
-                }
+    val focus = LocalFocusManager.current
+    fun submit() {
+        focus.clearFocus()
+        scope.launch {
+            op.run {
+                require(email.isNotBlank() && password.isNotBlank()) { "Introduce el correo y la contraseña." }
+                val body = JSONObject(api.send("auth/login", json("correo" to email.trim(), "password" to password)))
+                val user = body.getJSONObject("usuario")
+                onLogin(Session(body.getString("accessToken"), user.getString("nombre"), user.getString("rol")))
             }
-        }) { Text("Iniciar sesión") }
-        HorizontalDivider()
-        TextButton(enabled = !op.busy, onClick = { register("compradores") }) { Text("Registrarme como comprador") }
-        TextButton(enabled = !op.busy, onClick = { register("vendedores") }) { Text("Registrarme como vendedor") }
+        }
+    }
+    Page(maxWidth = 460.dp, header = {
+        Image(
+            painterResource(R.drawable.login_house), contentDescription = null,
+            modifier = Modifier.fillMaxWidth().height(148.dp).clip(MaterialTheme.shapes.large),
+            contentScale = ContentScale.Crop
+        )
+        Text("Inicia sesión", style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Serif)
+        Text("Accede para solicitar alquileres o gestionar tus publicaciones.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(
+            email, { if (it.length <= 254) email = it }, Modifier.fillMaxWidth(),
+            label = { Text("Correo electrónico") }, singleLine = true, enabled = !op.busy,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) })
+        )
+        OutlinedTextField(
+            password, { if (it.length <= 128) password = it }, Modifier.fillMaxWidth(),
+            label = { Text("Contraseña") }, singleLine = true, enabled = !op.busy,
+            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                TextButton(onClick = { showPassword = !showPassword }) {
+                    Text(if (showPassword) "Ocultar" else "Mostrar")
+                }
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() })
+        )
+        Feedback(op)
+        Button(onClick = { submit() }, enabled = !op.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            Text(if (op.busy) "Iniciando sesión…" else "Iniciar sesión")
+        }
+        TextButton(
+            onClick = { recover(email.trim()) },
+            enabled = !op.busy,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) {
+            Text("¿Olvidaste tu contraseña?")
+        }
+        OutlinedButton(onClick = explore, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text("Explorar alquileres")
+        }
+        HorizontalDivider(Modifier.padding(top = 4.dp))
+        Text("Crear cuenta", style = MaterialTheme.typography.titleSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { register("compradores") }, modifier = Modifier.weight(1f)) { Text("Comprador") }
+            TextButton(onClick = { register("vendedores") }, modifier = Modifier.weight(1f)) { Text("Vendedor") }
+        }
+    })
+}
+
+@Composable
+internal fun RecoveryPage(api: Api, initialEmail: String, back: () -> Unit) {
+    var email by rememberSaveable { mutableStateOf(initialEmail) }
+    var sent by rememberSaveable { mutableStateOf(false) }
+    val op = remember { Operation() }
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    fun requestLink() {
+        focus.clearFocus()
+        scope.launch {
+            op.run {
+                val address = email.trim()
+                require(android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
+                    "Introduce un correo electrónico válido."
+                }
+                api.send("auth/olvide-clave", json("correo" to address))
+                sent = true
+            }
+        }
+    }
+    Page(maxWidth = 460.dp, header = {
+        Heading(if (sent) "Revisa tu correo" else "Recupera tu cuenta")
+        if (sent) {
+            Text("Si existe una cuenta activa con ese correo, recibirás un enlace para cambiar tu contraseña.")
+            Text("Abre el enlace en el navegador y vuelve a Android para iniciar sesión.")
+        } else {
+            Text("Introduce el correo de tu cuenta para solicitar un enlace de recuperación.")
+            OutlinedTextField(
+                email, { if (it.length <= 254) email = it }, Modifier.fillMaxWidth(),
+                label = { Text("Correo electrónico") }, singleLine = true, enabled = !op.busy,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { requestLink() })
+            )
+            Feedback(op)
+            Button(
+                onClick = { requestLink() },
+                enabled = !op.busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) {
+                Text(if (op.busy) "Solicitando enlace…" else "Enviar enlace")
+            }
+        }
+        TextButton(onClick = back, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Volver al inicio de sesión")
+        }
     })
 }
 
@@ -70,7 +178,7 @@ internal fun RegisterPage(api: Api, kind: String, onDone: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var cedula by remember { mutableStateOf("") }
-    Page(header = {
+    Page(maxWidth = 460.dp, header = {
         Heading(if (vendor) "Registro de vendedor" else "Registro de comprador")
         if (done) {
             Text(if (vendor) "Tu cuenta está pendiente de aprobación por un administrador."
@@ -120,7 +228,7 @@ internal fun CatalogPage(api: Api, detail: (Int) -> Unit) {
     val load: suspend () -> Unit = { listings = api.list("publicaciones") }
     LaunchedEffect(Unit) { op.run(load) }
     val list = listings.orEmpty()
-    Page(list.size, {
+    Page(count = list.size, header = {
         Heading("Propiedades en alquiler")
         Text("Casas y apartamentos en República Dominicana")
         Refresh(op, load)

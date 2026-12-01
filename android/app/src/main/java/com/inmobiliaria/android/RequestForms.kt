@@ -94,7 +94,7 @@ internal fun NotificationsPage(api: Api, open: (String, Int) -> Unit, notify: (S
     val load: suspend () -> Unit = { notifications = api.list("notificaciones") }
     LaunchedEffect(Unit) { op.run(load) }
     val list = notifications.orEmpty()
-    Page(list.size, {
+    Page(count = list.size, header = {
         Heading("Tu actividad")
         Refresh(op, load)
         if (notifications?.isEmpty() == true) Text("No tienes notificaciones.")

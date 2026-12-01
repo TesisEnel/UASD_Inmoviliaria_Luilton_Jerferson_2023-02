@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Inmobiliaria.Application;
 using Inmobiliaria.Application.Persistencia;
 using Inmobiliaria.Contracts;
@@ -8,18 +7,10 @@ using SkiaSharp;
 namespace Inmobiliaria.Api.Controllers;
 
 [ApiController, Route("api/v1")]
-public sealed partial class ImagenesController(IImagenesRepository imagenes, AccesoService acceso, IWebHostEnvironment entorno, IConfiguration config) : ControllerBase
+public sealed class ImagenesController(IImagenesRepository imagenes, AccesoService acceso, AlmacenImagenes almacen,
+    ILogger<ImagenesController> logger) : ControllerBase
 {
     private const long Maximo = 5 * 1024 * 1024;
-    private string Carpeta => config["Imagenes:Carpeta"] ?? Path.Combine(entorno.ContentRootPath, "App_Data", "imagenes");
-    [GeneratedRegex(@"\A[a-f0-9]{32}\.jpg\z", RegexOptions.CultureInvariant, 100)]
-    private static partial Regex NombreImagen();
-
-    private string Ruta(string nombre)
-    {
-        if (!NombreImagen().IsMatch(nombre)) throw new ArgumentException("Imagen no válida.");
-        return Path.Combine(Carpeta, nombre);
-    }
     private async Task<bool> Propia(int id) => await imagenes.EsPropietario(id, await acceso.Vendedor(User));
 
     [Authorize, HttpGet("propiedades/{id:int}/imagenes")]
@@ -36,7 +27,6 @@ public sealed partial class ImagenesController(IImagenesRepository imagenes, Acc
         var guardado = false;
         try
         {
-            Directory.CreateDirectory(Carpeta);
             foreach (var archivo in archivos)
             {
                 if (archivo.Length is <= 0 or > Maximo) return BadRequest(new { mensaje = "Cada imagen debe pesar como máximo 5 MB." });
@@ -74,13 +64,17 @@ public sealed partial class ImagenesController(IImagenesRepository imagenes, Acc
                 using var jpeg = imagen.Encode(SKEncodedImageFormat.Jpeg, 85);
                 var nombre = Guid.NewGuid().ToString("N") + ".jpg";
                 nombres.Add(nombre);
-                await using var salida = System.IO.File.Create(Ruta(nombre));
-                jpeg.SaveTo(salida);
+                using var salida = jpeg.AsStream();
+                await almacen.Guardar(nombre, salida);
             }
             guardado = await imagenes.Agregar(id, vendedor, nombres);
             return guardado ? Ok(await imagenes.Listar(id)) : Conflict(new { mensaje = "Máximo 8 imágenes. Actualiza el listado." });
         }
-        finally { if (!guardado) foreach (var nombre in nombres) System.IO.File.Delete(Ruta(nombre)); }
+        finally
+        {
+            if (!guardado)
+                foreach (var nombre in nombres) await EliminarArchivo(nombre);
+        }
     }
 
     [Authorize, HttpDelete("propiedades/{id:int}/imagenes/{imagen:int}")]
@@ -88,7 +82,8 @@ public sealed partial class ImagenesController(IImagenesRepository imagenes, Acc
     {
         var nombre = await imagenes.Eliminar(id, await acceso.Vendedor(User), imagen);
         if (nombre is null) return NotFound();
-        System.IO.File.Delete(Ruta(nombre)); return NoContent();
+        await EliminarArchivo(nombre);
+        return NoContent();
     }
 
     [Authorize, HttpGet("propiedades/{id:int}/imagenes/{imagen:int}/archivo")]
@@ -116,9 +111,18 @@ public sealed partial class ImagenesController(IImagenesRepository imagenes, Acc
     {
         var item = (await imagenes.Listar(propiedad)).SingleOrDefault(i => i.IdImagen == imagen);
         if (item is null) return NotFound();
-        var ruta = Ruta(item.Url);
-        if (!System.IO.File.Exists(ruta)) return NotFound();
+        var archivo = await almacen.Abrir(item.Url);
+        if (archivo is null) return NotFound();
         Response.Headers.CacheControl = "no-store";
-        return PhysicalFile(ruta, "image/jpeg");
+        return File(archivo, "image/jpeg");
+    }
+
+    private async Task EliminarArchivo(string nombre)
+    {
+        try { await almacen.Eliminar(nombre); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Azure.RequestFailedException or Azure.Identity.AuthenticationFailedException)
+        {
+            logger.LogError(ex, "No se pudo limpiar el archivo de imagen {Nombre}", nombre);
+        }
     }
 }

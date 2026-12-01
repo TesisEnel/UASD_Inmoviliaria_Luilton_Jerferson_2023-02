@@ -5,35 +5,55 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.viewModels
 import androidx.lifecycle.ViewModel
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private const val defaultBase = "http://10.0.2.2:5180/"
+private val brandGreen = Color(0xFF53723C)
+private val brandCream = Color(0xFFF8F9F4)
+private val brandInk = Color(0xFF1E3B32)
 
 class MainActivity : ComponentActivity() {
     private val state: AppState by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val settings = getSharedPreferences("settings", MODE_PRIVATE)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(
-                primary = Color(0xFF175648), secondary = Color(0xFF4C635B),
-                background = Color(0xFFF6F7F2), surface = Color(0xFFF6F7F2),
-                surfaceVariant = Color(0xFFE6EDE6)
-            )) {
+            MaterialTheme(
+                colorScheme = lightColorScheme(
+                    primary = Color(0xFF234A3B), onPrimary = Color.White,
+                    primaryContainer = Color(0xFFDCE5D8), onPrimaryContainer = brandInk,
+                    secondary = brandGreen, secondaryContainer = Color(0xFFE7EBD9),
+                    background = brandCream, onBackground = brandInk,
+                    surface = brandCream, onSurface = brandInk, surfaceVariant = Color(0xFFE4EBDD),
+                    onSurfaceVariant = Color(0xFF4A5F51), outline = Color(0xFF718174),
+                    outlineVariant = Color(0xFFCCD8CA), surfaceContainerLow = Color(0xFFF0F3EB),
+                    surfaceContainer = Color(0xFFE9EFE4), surfaceContainerHigh = Color(0xFFE4EBDD)
+                ),
+                shapes = Shapes(
+                    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(10.dp),
+                    medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp)
+                )
+            ) {
                 var base by remember { mutableStateOf(settings.getString("api", if (BuildConfig.DEBUG) defaultBase else "").orEmpty()) }
                 Inmobiliaria(base, state) {
                     settings.edit().putString("api", it).apply()
@@ -59,10 +79,11 @@ private data class Menu(val route: String, val title: String)
 private fun Inmobiliaria(base: String, state: AppState, changeBase: (String) -> Unit) {
     val session = state.session
     val stack = state.stack
-    val screen = stack.lastOrNull() ?: Screen(if (base.isBlank()) "api" else "catalogo")
+    val screen = stack.lastOrNull() ?: Screen(if (base.isBlank()) "api" else "login")
     val api = remember(base, session) { Api(base, session?.token) }
     val publicApi = remember(base) { Api(base, null) }
     var menu by rememberSaveable { mutableStateOf(false) }
+    var recoveryEmail by rememberSaveable { mutableStateOf("") }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val notify: (String) -> Unit = { scope.launch { snackbar.showSnackbar(it) } }
@@ -97,14 +118,20 @@ private fun Inmobiliaria(base: String, state: AppState, changeBase: (String) -> 
         "visitas" -> "Visitas"
         "reserva" -> "Reserva"
         "contrato" -> "Contrato y pagos"
+        "login" -> "inmobiliaria"
+        "recuperar" -> "Recuperar cuenta"
         else -> destinations.find { it.route == screen.route }?.title ?: "Inmobiliaria"
     }
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(title) }, navigationIcon = {
-                if (stack.size > 1) TextButton(onClick = { back() }) { Text("Atrás") }
+            TopAppBar(title = {
+                Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }, colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = brandGreen, titleContentColor = Color.White
+            ), navigationIcon = {
+                if (stack.size > 1) TextButton(onClick = { back() }) { Text("Atrás", color = Color.White) }
             }, actions = {
-                TextButton(onClick = { menu = true }) { Text("Menú") }
+                TextButton(onClick = { menu = true }) { Text("Menú", color = Color.White) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     session?.let { DropdownMenuItem(text = { Text(it.name) }, enabled = false, onClick = {}) }
                     destinations.forEach { item ->
@@ -132,7 +159,13 @@ private fun Inmobiliaria(base: String, state: AppState, changeBase: (String) -> 
                         state.pendingLogin = null
                         root("catalogo")
                     }
-                    "login" -> LoginPage(publicApi, { open(it) }) { newSession ->
+                    "login" -> LoginPage(publicApi, { open(it) }, {
+                        state.pendingLogin = null
+                        root("catalogo")
+                    }, { email ->
+                        recoveryEmail = email
+                        open("recuperar")
+                    }) { newSession ->
                         state.session = newSession
                         val target = state.pendingLogin
                         state.pendingLogin = null
@@ -140,6 +173,7 @@ private fun Inmobiliaria(base: String, state: AppState, changeBase: (String) -> 
                             root("catalogo"); stack.add(target)
                         } else root(if (newSession.role == "Vendedor") "propiedades" else "catalogo")
                     }
+                    "recuperar" -> RecoveryPage(publicApi, recoveryEmail) { back() }
                     "compradores", "vendedores" -> RegisterPage(publicApi, screen.route) { back() }
                     "catalogo" -> CatalogPage(publicApi, { open("detalle", it) })
                     "detalle" -> ListingPage(publicApi, api, screen.id, session?.role, { signIn(screen) }, notify)
@@ -193,17 +227,20 @@ internal fun Feedback(operation: Operation) {
 
 @Composable
 internal fun Page(
+    maxWidth: androidx.compose.ui.unit.Dp = 640.dp,
     count: Int = 0,
     header: @Composable ColumnScope.() -> Unit,
     entry: @Composable ColumnScope.(Int) -> Unit = {}
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = header) }
-        items(count) { i -> CardBlock { entry(i) } }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = maxWidth).fillMaxSize().imePadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = header) }
+            items(count) { i -> CardBlock { entry(i) } }
+        }
     }
 }
 
@@ -215,7 +252,8 @@ internal fun CardBlock(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun Heading(text: String) = Text(text, style = MaterialTheme.typography.headlineSmall)
+internal fun Heading(text: String) =
+    Text(text, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
 
 @Composable
 internal fun Refresh(operation: Operation, load: suspend () -> Unit) {

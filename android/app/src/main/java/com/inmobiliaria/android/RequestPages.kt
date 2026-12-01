@@ -35,7 +35,7 @@ internal fun RequestsPage(api: Api, role: String?, open: (String, Int) -> Unit, 
             }
         }
     }
-    Page(list.size, {
+    Page(count = list.size, header = {
         Heading(if (role == "Vendedor") "Solicitudes recibidas" else "Mis solicitudes")
         Refresh(op, load)
         if (requests?.isEmpty() == true) Text("Todavía no hay solicitudes.")
@@ -111,7 +111,7 @@ internal fun RequestDetailPage(api: Api, screen: Screen, role: String?, notify: 
     val list = entries.orEmpty()
     val hasActiveContract = list.any { it.text("estado") == "Activo" }
     val paymentRows = if (section == contracts && entries != null) 1 + history.size else 0
-    Page(list.size + paymentRows, {
+    Page(count = list.size + paymentRows, header = {
         Heading("Solicitud #${screen.id}")
         Text("Horarios de República Dominicana (UTC−04:00)")
         if (section == contracts) Text("Acuerdos y pagos simulados para fines académicos.")

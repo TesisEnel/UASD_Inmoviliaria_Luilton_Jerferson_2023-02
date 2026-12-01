@@ -17,7 +17,7 @@ internal fun PropertiesPage(api: Api, open: (String, Int) -> Unit) {
     val load: suspend () -> Unit = { properties = api.list("propiedades") }
     LaunchedEffect(Unit) { op.run(load) }
     val list = properties.orEmpty()
-    Page(list.size, {
+    Page(count = list.size, header = {
         Heading("Mis propiedades")
         Refresh(op, load)
         if (properties != null) Button(enabled = !op.busy, onClick = { open("editar", 0) }) { Text("Crear propiedad") }
@@ -189,7 +189,7 @@ internal fun PropertyImagesPage(api: Api, id: Int, publish: () -> Unit, notify: 
             }
         }
     }
-    Page(list.size, {
+    Page(count = list.size, header = {
         Text("${list.size} de 8 imágenes · JPG, PNG o WebP · Máximo 5 MB por imagen")
         Refresh(op, load)
         Button(enabled = !op.busy && images != null && list.size < 8, onClick = {
@@ -232,7 +232,7 @@ internal fun ArchivePage(api: Api, notify: (String) -> Unit) {
     }
     LaunchedEffect(Unit) { op.run(load) }
     val list = entries.orEmpty()
-    Page(list.size, {
+    Page(count = list.size, header = {
         Heading("Propiedades y publicaciones")
         Refresh(op, load)
         if (entries?.isEmpty() == true) Text("No hay propiedades ni publicaciones para administrar.")
