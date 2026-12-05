@@ -43,7 +43,7 @@ public sealed class DetalleAlquilerTests
         return api;
     }
     [Fact]
-    public void Detalle_MuestraCaracteristicasYTotalSinAlterarImportes()
+    public void Detalle_MuestraCaracteristicasYRenta()
     {
         using var context = new BunitContext();
         Preparar(context);
@@ -51,36 +51,36 @@ public sealed class DetalleAlquilerTests
         Assert.Equal("Casa en Nagua",page.Find("h1").TextContent);
         Assert.Contains("Parqueos",page.Markup);
         Assert.Contains("120 m²",page.Find(".detail-features").TextContent);
-        Assert.Contains(31000m.ToString("N2"),page.Find("[data-testid=total-inicial]").TextContent);
+        Assert.Contains(15000m.ToString("N2"), page.Find(".detail-head-price").TextContent);
         Assert.NotNull(page.Find("a[href='/login']"));
-        Assert.Empty(page.FindAll("textarea"));
+        Assert.Empty(page.FindAll("#mensaje-detalle"));
     }
     [Theory]
-    [InlineData(null,null,15000)]
-    [InlineData(0,0,15000)]
-    [InlineData(15000,null,30000)]
-    [InlineData(null,1000,16000)]
-    public void Detalle_DistingueImportesNoInformadosDeCero(int? deposito,int? mantenimiento,int total)
+    [InlineData(null,null)]
+    [InlineData(0,0)]
+    [InlineData(15000,null)]
+    [InlineData(null,1000)]
+    public void Detalle_DistingueImportesNoInformadosDeCero(int? deposito,int? mantenimiento)
     {
         using var context = new BunitContext();
         var api=Preparar(context);
         api.Detalle=api.Detalle with { Deposito=deposito,MantenimientoMensual=mantenimiento };
         var page=context.Render<DetallePublicacion>(p=>p.Add(x=>x.Id,15));
-        Assert.Contains(((decimal)total).ToString("N2"),page.Find("[data-testid=total-inicial]").TextContent);
-        Assert.Equal(deposito is null || mantenimiento is null,page.Find(".rental-total").TextContent.Contains("Por confirmar"));
-        Assert.Equal(deposito is null || mantenimiento is null,page.Markup.Contains("Subtotal"));
+        var conceptos = page.FindAll(".detail-features dt").Select(x => x.TextContent);
+        Assert.Equal(deposito is not null, conceptos.Contains("Depósito"));
+        Assert.Equal(mantenimiento is not null, conceptos.Contains("Mantenimiento mensual"));
     }
     [Fact]
     public void Comprador_EnviaSolicitudYEvitaReenvioTrasExito()
     {
         using var context=new BunitContext(); var api=Preparar(context,"Comprador");
         var page=context.Render<DetallePublicacion>(p=>p.Add(x=>x.Id,15));
-        page.Find("textarea").Change("Quiero visitarla");
+        page.Find("#mensaje-detalle").Change("Quiero visitarla");
         page.Find(".rental-sidebar button").Click();
         page.WaitForAssertion(()=>Assert.Contains("Solicitud enviada",page.Markup));
         Assert.Equal(new SolicitudAlquilerRequest(15,"Quiero visitarla"),api.Solicitud);
         Assert.Equal("token",api.Token);
-        Assert.Empty(page.FindAll("textarea"));
+        Assert.Empty(page.FindAll("#mensaje-detalle"));
         Assert.NotNull(page.Find("a[href='/mis-solicitudes']"));
     }
     [Fact]
@@ -92,7 +92,7 @@ public sealed class DetalleAlquilerTests
         page.Find(".rental-sidebar button").Click();
         page.WaitForAssertion(()=>Assert.Contains("Ya existe una solicitud pendiente",page.Markup));
         Assert.False(page.Find(".rental-sidebar button").HasAttribute("disabled"));
-        Assert.NotNull(page.Find("textarea"));
+        Assert.NotNull(page.Find("#mensaje-detalle"));
     }
     [Theory]
     [InlineData(HttpStatusCode.NotFound,"Alquiler no disponible")]
@@ -102,7 +102,7 @@ public sealed class DetalleAlquilerTests
         using var context=new BunitContext();Preparar(context,"Comprador").Estado=estado;
         var page=context.Render<DetallePublicacion>(p=>p.Add(x=>x.Id,15));
         Assert.Contains(mensaje,page.Markup);
-        Assert.Empty(page.FindAll("textarea"));
+        Assert.Empty(page.FindAll("#mensaje-detalle"));
     }
     [Fact]
     public void Vendedor_NoMuestraFormularioDeComprador()
@@ -110,7 +110,7 @@ public sealed class DetalleAlquilerTests
         using var context=new BunitContext();Preparar(context,"Vendedor");
         var page=context.Render<DetallePublicacion>(p=>p.Add(x=>x.Id,15));
         Assert.Contains("cuenta de comprador",page.Markup);
-        Assert.Empty(page.FindAll("textarea"));
+        Assert.Empty(page.FindAll("#mensaje-detalle"));
     }
     [Fact]
     public void Galeria_SeleccionaMiniaturaYAbreFotoCompleta()
@@ -131,6 +131,6 @@ public sealed class DetalleAlquilerTests
         var page=context.Render<DetallePublicacion>(p=>p.Add(x=>x.Id,15));
         Assert.NotNull(page.Find("[aria-label='Propiedad sin fotografías']"));
         Assert.Equal("Casa en Nagua",page.Find("h1").TextContent);
-        Assert.Contains(31000m.ToString("N2"),page.Find("[data-testid=total-inicial]").TextContent);
+        Assert.Contains(15000m.ToString("N2"), page.Find(".detail-head-price").TextContent);
     }
 }

@@ -63,6 +63,16 @@ public sealed class RecorridoTests(ApiSqlFixture app)
         var anuncioEditado = Assert.Single(catalogo, p => p.IdPublicacion == idPublicacion);
         Assert.Equal(30000m, anuncioEditado.Deposito);
         Assert.Equal(500m, anuncioEditado.MantenimientoMensual);
+        var filtrosCatalogo = $"moneda=DOP&tipo={tipos[0].IdTipoPropiedad}&provincia={provincias[0].IdProvincia}&precioMinimo=14999.50&precioMaximo=15000";
+        var resultadosFiltrados = await comprador.GetFromJsonAsync<List<PublicacionResumenDto>>(
+            $"/api/v1/publicaciones?{filtrosCatalogo}&buscar=Casa%20recorrido");
+        Assert.Equal(idPublicacion, Assert.Single(resultadosFiltrados!).IdPublicacion);
+        Assert.Empty((await comprador.GetFromJsonAsync<List<PublicacionResumenDto>>(
+            $"/api/v1/publicaciones?{filtrosCatalogo}&buscar=Sin%20coincidencias"))!);
+        Assert.Empty((await comprador.GetFromJsonAsync<List<PublicacionResumenDto>>(
+            $"/api/v1/publicaciones?{filtrosCatalogo}&pagina=2"))!);
+        using var rangoInvalido = await comprador.GetAsync("/api/v1/publicaciones?moneda=DOP&precioMinimo=20&precioMaximo=10");
+        Assert.Equal(HttpStatusCode.BadRequest, rangoInvalido.StatusCode);
         var solicitud = new SolicitudAlquilerRequest(idPublicacion, " Me interesa visitar la casa ");
         // Dos peticiones simultaneas deben producir una sola solicitud persistida.
         var respuestas = await Task.WhenAll(comprador.PostAsJsonAsync("/api/v1/solicitudes", solicitud), comprador.PostAsJsonAsync("/api/v1/solicitudes", solicitud));

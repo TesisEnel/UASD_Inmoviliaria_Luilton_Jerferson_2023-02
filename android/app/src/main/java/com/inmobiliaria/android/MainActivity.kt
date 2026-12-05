@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -82,6 +83,7 @@ private fun Inmobiliaria(base: String, state: AppState, changeBase: (String) -> 
     val screen = stack.lastOrNull() ?: Screen(if (base.isBlank()) "api" else "login")
     val api = remember(base, session) { Api(base, session?.token) }
     val publicApi = remember(base) { Api(base, null) }
+    val catalogState = key(base) { rememberSaveableStateHolder() }
     var menu by rememberSaveable { mutableStateOf(false) }
     var recoveryEmail by rememberSaveable { mutableStateOf("") }
     val snackbar = remember { SnackbarHostState() }
@@ -175,7 +177,9 @@ private fun Inmobiliaria(base: String, state: AppState, changeBase: (String) -> 
                     }
                     "recuperar" -> RecoveryPage(publicApi, recoveryEmail) { back() }
                     "compradores", "vendedores" -> RegisterPage(publicApi, screen.route) { back() }
-                    "catalogo" -> CatalogPage(publicApi, { open("detalle", it) })
+                    "catalogo" -> catalogState.SaveableStateProvider("catalogo") {
+                        CatalogPage(publicApi) { open("detalle", it) }
+                    }
                     "detalle" -> ListingPage(publicApi, api, screen.id, session?.role, { signIn(screen) }, notify)
                     "propiedades" -> PropertiesPage(api, ::open)
                     "editar" -> EditPropertyPage(api, screen.id) { back(); notify("Propiedad guardada.") }

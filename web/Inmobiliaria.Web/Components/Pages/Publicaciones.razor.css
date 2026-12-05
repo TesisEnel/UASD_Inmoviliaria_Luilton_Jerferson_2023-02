@@ -1,0 +1,35 @@
+.catalog-filters {
+    background: #f1f4ed;
+    border: 1px solid #dbe4d6;
+    border-radius: 1rem;
+    padding: 1rem;
+    margin-block: 1rem 1.5rem;
+}
+
+.catalog-filters fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    align-items: end;
+    gap: .75rem;
+}
+
+.catalog-filters label {
+    font-weight: 600;
+    margin-bottom: .25rem;
+}
+
+.catalog-search, .catalog-filter-actions {
+    grid-column: 1 / -1;
+}
+
+.catalog-filter-actions, .catalog-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+}
+
+.catalog-pagination {
+    justify-content: center;
+    margin-block: 1.5rem;
+}

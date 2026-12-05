@@ -58,14 +58,6 @@
 .advisor-publish input { margin-top:.3rem; flex-shrink:0; }
 @media(max-width:800px) { .advisor-edit-grid { grid-template-columns:1fr; } }
 
-.rental-calculator-fields { display:grid; gap:1rem; }
-.rental-calculator-fields label { display:block; font-size:.85rem; font-weight:650; margin-bottom:.4rem; }
-.calculator-actions { display:flex; gap:.5rem; flex-wrap:wrap; margin-top:1.3rem; align-items:center; }
-.calculator-actions .btn-link { font-size:.8rem; padding-left:0; color:var(--forest); }
-.calculator-summary { border-top:1px solid #ffffff38; padding-top:1rem; margin:1.5rem 0 0; }
-.calculator-summary>div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.5rem; font-size:.85rem; margin:.4rem 0; }
-.calculator-summary dt { color:#dce7df; font-weight:400; }
-.calculator-summary dd { margin:0; font-weight:650; }
 .advisor-kind { color:var(--header-green); font-size:.8rem; font-weight:650; margin:.25rem 0; }
 .account-form { max-width:600px; }
 .admin-toolbar { display:flex; flex-direction:row; gap:1rem; align-items:end; margin:2rem 0; flex-wrap:wrap; }

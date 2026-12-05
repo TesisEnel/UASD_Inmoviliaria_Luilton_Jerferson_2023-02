@@ -1,5 +1,7 @@
 package com.inmobiliaria.android
 
+import android.net.Uri
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
@@ -224,15 +226,105 @@ internal fun JSONObject.money(key: String): String {
 @Composable
 internal fun CatalogPage(api: Api, detail: (Int) -> Unit) {
     val op = remember { Operation() }
+    val opciones = remember { Operation() }
+    val scope = rememberCoroutineScope()
     var listings by remember { mutableStateOf<List<JSONObject>?>(null) }
-    val load: suspend () -> Unit = { listings = api.list("publicaciones") }
-    LaunchedEffect(Unit) { op.run(load) }
+    var buscar by rememberSaveable { mutableStateOf("") }
+    var tipo by rememberSaveable { mutableStateOf("") }
+    var provincia by rememberSaveable { mutableStateOf("") }
+    var moneda by rememberSaveable { mutableStateOf("") }
+    var minimo by rememberSaveable { mutableStateOf("") }
+    var maximo by rememberSaveable { mutableStateOf("") }
+    var consulta by rememberSaveable { mutableStateOf("") }
+    var pagina by rememberSaveable { mutableIntStateOf(1) }
+    var expandido by rememberSaveable { mutableStateOf(false) }
+    var haySiguiente by remember { mutableStateOf(false) }
+    var tipos by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var provincias by remember { mutableStateOf<List<JSONObject>?>(null) }
+    val cargarOpciones: suspend () -> Unit = {
+        tipos = api.list("catalogos/tipos")
+        provincias = api.list("catalogos/provincias")
+    }
+    suspend fun cargar(destino: Int, filtros: String = consulta) {
+        val parametros = listOfNotNull(filtros.takeIf(String::isNotEmpty),
+            "pagina=$destino".takeIf { destino != 1 })
+        val ruta = if (parametros.isEmpty()) "publicaciones" else "publicaciones?" + parametros.joinToString("&")
+        val resultados = api.list(ruta)
+        if (destino > pagina && resultados.isEmpty()) {
+            haySiguiente = false
+            return
+        }
+        listings = resultados
+        consulta = filtros
+        pagina = destino
+        haySiguiente = resultados.size == 20 && pagina < 10000
+    }
+    fun aplicar() {
+        scope.launch {
+            op.run {
+                val precioMinimo = minimo.takeIf(String::isNotBlank)?.let { decimal(it, "precio mínimo", allowZero = true) }
+                val precioMaximo = maximo.takeIf(String::isNotBlank)?.let { decimal(it, "precio máximo", allowZero = true) }
+                require(precioMinimo == null || precioMaximo == null || precioMinimo <= precioMaximo) {
+                    "El precio mínimo no puede superar el máximo."
+                }
+                val parametros = Uri.Builder()
+                listOf("buscar" to buscar.trim(), "tipo" to tipo, "provincia" to provincia, "moneda" to moneda,
+                    "precioMinimo" to precioMinimo?.toPlainString().orEmpty(),
+                    "precioMaximo" to precioMaximo?.toPlainString().orEmpty()).forEach { (nombre, valor) ->
+                    if (valor.isNotEmpty()) parametros.appendQueryParameter(nombre, valor)
+                }
+                cargar(1, parametros.build().encodedQuery.orEmpty())
+                expandido = false
+            }
+        }
+    }
+    LaunchedEffect(api) { op.run { cargar(pagina) } }
+    LaunchedEffect(api, expandido) {
+        if (expandido && provincias == null) opciones.run(cargarOpciones)
+    }
     val list = listings.orEmpty()
     Page(count = list.size, header = {
         Heading("Propiedades en alquiler")
-        Text("Casas y apartamentos en República Dominicana")
-        Refresh(op, load)
-        if (listings?.isEmpty() == true) Text("Todavía no hay propiedades publicadas.")
+        TextBox("Título, ciudad o sector", buscar, { buscar = it }, 100)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = !op.busy, onClick = ::aplicar) { Text("Buscar") }
+            OutlinedButton(onClick = { expandido = !expandido }) {
+                Text(if (expandido) "Ocultar filtros" else "Filtros")
+            }
+        }
+        if (expandido) {
+            val todos = listOf("" to "Todos")
+            Choice("Tipo", tipo, todos + tipos.orEmpty().map { it.text("idTipoPropiedad") to it.text("nombre") }) { tipo = it }
+            Choice("Provincia", provincia, todos + provincias.orEmpty().map { it.text("idProvincia") to it.text("nombre") }) { provincia = it }
+            Feedback(opciones)
+            if (opciones.error != null) TextButton(onClick = { scope.launch { opciones.run(cargarOpciones) } }) {
+                Text("Reintentar cargar opciones")
+            }
+            Choice("Moneda", moneda, todos + listOf("DOP" to "DOP", "USD" to "USD")) {
+                if (moneda != it) { moneda = it; minimo = ""; maximo = "" }
+            }
+            if (moneda.isEmpty()) Text("Selecciona una moneda para filtrar por precio.")
+            else {
+                TextBox("Precio mínimo", minimo, { minimo = it }, 16, keyboard = KeyboardType.Decimal)
+                TextBox("Precio máximo", maximo, { maximo = it }, 16, keyboard = KeyboardType.Decimal)
+            }
+        }
+        if (consulta.isNotEmpty() || expandido) {
+            TextButton(enabled = !op.busy, onClick = {
+                buscar = ""; tipo = ""; provincia = ""; moneda = ""; minimo = ""; maximo = ""
+                aplicar()
+            }) { Text("Limpiar filtros") }
+        }
+        Refresh(op) { cargar(pagina) }
+        if (pagina > 1 || haySiguiente) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(enabled = pagina > 1 && !op.busy, onClick = { scope.launch { op.run { cargar(pagina - 1) } } }) { Text("Anterior") }
+                Text("Página $pagina")
+                TextButton(enabled = haySiguiente && !op.busy, onClick = { scope.launch { op.run { cargar(pagina + 1) } } }) { Text("Siguiente") }
+            }
+        }
+        if (listings?.isEmpty() == true) Text(if (consulta.isEmpty()) "Todavía no hay propiedades publicadas."
+            else "No encontramos alquileres con esos filtros.")
     }) { index ->
         val item = list[index]
         val id = item.getInt("idPublicacion")
@@ -253,8 +345,7 @@ internal fun ListingPage(publicApi: Api, api: Api, id: Int, role: String?, signI
     var message by remember { mutableStateOf("") }
     var requesting by remember { mutableStateOf(false) }
     val load: suspend () -> Unit = {
-        item = publicApi.list("publicaciones").find { it.getInt("idPublicacion") == id }
-        require(item != null) { "Esta propiedad ya no está publicada." }
+        item = publicApi.item("publicaciones/$id")
     }
     LaunchedEffect(Unit) { op.run(load) }
     Page(header = {

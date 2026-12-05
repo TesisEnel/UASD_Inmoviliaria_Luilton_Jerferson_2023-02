@@ -9,46 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Inmobiliaria.Web.Tests;
 
-public sealed class CalculadoraYAsesorTests
+public sealed class AsesorTests
 {
-    private static PublicacionDetalleDto Publicacion => new(15,"Casa","Patio","Casa","Nagua","Centro",3,2,1,120,25000,"DOP",50000,2000);
-    private static void VerTotal(IRenderedComponent<CalculadoraAlquiler> page, decimal total) =>
-        Assert.Contains(total.ToString("N2"),page.Find("[data-testid=total-inicial]").TextContent);
-
-    [Fact]
-    public void Calculadora_PermiteCompararEscenariosYRestaurarPublicacion()
-    {
-        using var context=new BunitContext();var anuncio=Publicacion;
-        var page=context.Render<CalculadoraAlquiler>(p=>p.Add(x=>x.Publicacion,anuncio));
-        VerTotal(page,77000);
-        page.Find("#calculo-renta").Change("20000");page.Find("#calculo-meses").Change("2");
-        page.Find("#calculo-deposito").Change("40000");page.Find("#calculo-mantenimiento").Change("1500");page.Find("#calculo-otros").Change("500");
-        page.Find("form").Submit();VerTotal(page,82000);
-        Assert.Equal(25000,anuncio.Precio);Assert.Equal(50000,anuncio.Deposito);
-        page.Find("button[type=button]").Click();VerTotal(page,77000);
-        Assert.Equal("1",page.Find("#calculo-meses").GetAttribute("value"));
-    }
-    [Theory]
-    [InlineData("#calculo-meses","0")]
-    [InlineData("#calculo-meses","13")]
-    [InlineData("#calculo-renta","-1")]
-    [InlineData("#calculo-deposito","-1")]
-    [InlineData("#calculo-mantenimiento","-1")]
-    [InlineData("#calculo-otros","-1")]
-    public void Calculadora_EntradaInvalidaConservaUltimoResultado(string campo,string valor)
-    {
-        using var context=new BunitContext();var page=context.Render<CalculadoraAlquiler>(p=>p.Add(x=>x.Publicacion,Publicacion));
-        page.Find(campo).Change(valor);page.Find("form").Submit();
-        Assert.NotEmpty(page.FindAll(".validation-message"));VerTotal(page,77000);
-    }
-    [Fact]
-    public void Calculadora_CambioDePublicacionDescartaSimulacionAnterior()
-    {
-        using var context=new BunitContext();var page=context.Render<CalculadoraAlquiler>(p=>p.Add(x=>x.Publicacion,Publicacion));
-        page.Find("#calculo-otros").Change("1000");page.Find("form").Submit();VerTotal(page,78000);
-        page.Render(p=>p.Add(x=>x.Publicacion,Publicacion with { IdPublicacion=16,Precio=10000,Deposito=null,MantenimientoMensual=null }));
-        VerTotal(page,10000);Assert.Contains("Por confirmar",page.Markup);
-    }
     [Fact]
     public void Tarjeta_UsaContactosPublicosYEnlacesCorrectos()
     {

@@ -105,9 +105,9 @@ public sealed class InmueblesController(
     }
 
     [HttpGet("publicaciones")]
-    public async Task<IActionResult> Catalogo(string? moneda = null, int pagina = 1)
+    public async Task<IActionResult> Catalogo([FromQuery] FiltrosCatalogo filtros, string? moneda = null, int pagina = 1)
     {
-        var resultado = await publicaciones.Catalogo(moneda, pagina);
-        return resultado.IsSuccess ? Ok(resultado.Value) : BadRequest();
+        var resultado = await publicaciones.Catalogo(moneda, pagina, filtros);
+        return resultado.IsSuccess ? Ok(resultado.Value) : BadRequest(new { mensaje = resultado.Error.Description });
     }
 }

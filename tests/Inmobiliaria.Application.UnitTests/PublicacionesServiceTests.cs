@@ -86,11 +86,11 @@ public class PublicacionesServiceTests
     {
         var e = new Escenario();
         var lista = new List<PublicacionResumenDto> { new(50, "Casa", "Santo Domingo", "Centro", 2, 1, 15000m, "DOP", null, null) };
-        e.Propiedades.Setup(x => x.Catalogo(moneda, pagina, It.IsAny<DateTime>())).ReturnsAsync(lista);
+        e.Propiedades.Setup(x => x.Catalogo(moneda, pagina, It.IsAny<DateTime>(), null)).ReturnsAsync(lista);
         var resultado = await Servicio(e).Catalogo(moneda, pagina);
         Assert.True(resultado.IsSuccess);
         Assert.Equal(lista, resultado.Value);
-        e.Propiedades.Verify(x => x.Catalogo(moneda, pagina, It.IsAny<DateTime>()), Times.Once);
+        e.Propiedades.Verify(x => x.Catalogo(moneda, pagina, It.IsAny<DateTime>(), null), Times.Once);
     }
 
     [Fact]

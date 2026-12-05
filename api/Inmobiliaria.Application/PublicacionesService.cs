@@ -32,11 +32,15 @@ public sealed class PublicacionesService(IPropiedadRepository propiedades, Acces
         ? Task.FromResult<PublicacionDetalleDto?>(null)
         : propiedades.DetallePublico(id, DateTime.UtcNow);
 
-    public async Task<Result<List<PublicacionResumenDto>>> Catalogo(string? moneda, int pagina)
+    public async Task<Result<List<PublicacionResumenDto>>> Catalogo(string? moneda, int pagina, FiltrosCatalogo? filtros = null)
     {
-        if (pagina < 1 || pagina > 10000 || (moneda is not null && moneda is not ("DOP" or "USD")))
+        if (pagina < 1 || pagina > 10000 || (moneda is not null && moneda is not ("DOP" or "USD")) ||
+            filtros is { Buscar.Length: > 100 } or { Tipo: <= 0 } or { Provincia: <= 0 } ||
+            filtros is { PrecioMinimo: < 0 or > 999999999 } or { PrecioMaximo: < 0 or > 999999999 } ||
+            (filtros?.PrecioMinimo > filtros?.PrecioMaximo) ||
+            (moneda is null && (filtros?.PrecioMinimo is not null || filtros?.PrecioMaximo is not null)))
             return Result.Failure<List<PublicacionResumenDto>>(new Error("FILTRO_INVALIDO", "Filtro invalido."));
 
-        return Result.Success(await propiedades.Catalogo(moneda, pagina, DateTime.UtcNow));
+        return Result.Success(await propiedades.Catalogo(moneda, pagina, DateTime.UtcNow, filtros));
     }
 }

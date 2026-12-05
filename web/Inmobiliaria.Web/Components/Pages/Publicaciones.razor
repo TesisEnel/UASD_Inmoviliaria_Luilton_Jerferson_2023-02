@@ -1,5 +1,6 @@
 ﻿@page "/publicaciones"
 @using Inmobiliaria.Web.Models
+@using Inmobiliaria.Contracts
 @using Inmobiliaria.Web.Services
 @inject InmobiliariaApi Api
 @inject SesionUsuario Sesion
@@ -7,6 +8,48 @@
 <PageTitle>Propiedades en alquiler</PageTitle>
 
 <div class="catalog-heading"><div><p class="eyebrow">ENCUENTRA TU PRÓXIMO HOGAR</p><h1>Espacios para vivir.</h1><p>Casas, apartamentos, fincas y solares en alquiler. Tu próximo capítulo empieza aquí.</p></div><span class="catalog-tag">República Dominicana</span></div>
+<form class="catalog-filters" @onsubmit="Buscar" @onsubmit:preventDefault>
+    <fieldset disabled="@(cargando || enviando)">
+        <div class="catalog-search">
+            <label for="catalogo-buscar">Buscar alquiler</label>
+            <input id="catalogo-buscar" class="form-control" placeholder="Título, ciudad o sector" maxlength="100" @bind="busqueda" />
+        </div>
+        <div>
+            <label for="catalogo-tipo">Tipo</label>
+            <select id="catalogo-tipo" class="form-select" @bind="tipo">
+                <option value="">Todos</option>
+                @foreach (var opcion in tipos) { <option value="@opcion.IdTipoPropiedad">@opcion.Nombre</option> }
+            </select>
+        </div>
+        <div>
+            <label for="catalogo-provincia">Provincia</label>
+            <select id="catalogo-provincia" class="form-select" @bind="provincia">
+                <option value="">Todas</option>
+                @foreach (var opcion in provincias) { <option value="@opcion.IdProvincia">@opcion.Nombre</option> }
+            </select>
+        </div>
+        <div>
+            <label for="catalogo-moneda">Moneda</label>
+            <select id="catalogo-moneda" class="form-select" @bind="moneda" @bind:after="CambiarMoneda">
+                <option value="">Todas</option><option value="DOP">DOP</option><option value="USD">USD</option>
+            </select>
+        </div>
+        <div>
+            <label for="catalogo-min">Precio mínimo</label>
+            <input id="catalogo-min" class="form-control" type="number" min="0" max="999999999" step="0.01" disabled="@(moneda == "")" @bind="minimo" />
+        </div>
+        <div>
+            <label for="catalogo-max">Precio máximo</label>
+            <input id="catalogo-max" class="form-control" type="number" min="0" max="999999999" step="0.01" disabled="@(moneda == "")" @bind="maximo" />
+        </div>
+        <div class="catalog-filter-actions">
+            @if (moneda == "") { <small>Selecciona una moneda para filtrar por precio.</small> }
+            <button class="btn btn-primary" type="submit">Buscar</button>
+            <button class="btn btn-outline-secondary" type="button" @onclick="Limpiar">Limpiar filtros</button>
+        </div>
+    </fieldset>
+</form>
+@if (errorOpciones is not null) { <p role="status">@errorOpciones</p> }
 @if (mensaje is not null) { <div class="alert alert-info" role="status">@mensaje</div> }
 @if (seleccionada is not null)
 {
@@ -23,20 +66,20 @@
 {
     <div class="alert alert-danger">@error</div>
 }
-else if (items is null)
+else if (cargando)
 {
     <p>Cargando...</p>
 }
 else if (items.Count == 0)
 {
-    <p>Todavía no hay propiedades publicadas.</p>
+    <p role="status">@(monedaAplicada is not null || filtros != new FiltrosCatalogo() ? "No encontramos alquileres con esos filtros." : "Todavía no hay propiedades publicadas.")</p>
 }
 else
 {
     <div class="catalog-grid">
         @foreach (var p in items)
         {
-            <article class="card property-card">
+            <article class="card property-card" @key="p.IdPublicacion">
                 <div class="property-media">
                     <GaleriaPublicacion Id="p.IdPublicacion" Titulo="@p.Titulo" />
                     <span class="property-status">Disponible</span>
@@ -72,8 +115,26 @@ else
     </div>
 }
 
+@if (pagina > 1 || haySiguiente)
+{
+    <nav class="catalog-pagination" aria-label="Páginas del catálogo">
+        <button class="btn btn-outline-secondary" disabled="@(cargando || enviando || pagina == 1)" @onclick="() => Cargar(pagina - 1)">Anterior</button>
+        <span role="status">Página @pagina</span>
+        <button class="btn btn-outline-secondary" disabled="@(cargando || enviando || !haySiguiente)" @onclick="() => Cargar(pagina + 1)">Siguiente</button>
+    </nav>
+}
+
 @code {
-    private List<PublicacionResumen>? items;
+    private List<PublicacionResumen> items = [];
+    private List<InmobiliariaApi.TipoDto> tipos = [];
+    private List<InmobiliariaApi.ProvinciaDto> provincias = [];
+    private string busqueda = "", moneda = "";
+    private int? tipo, provincia;
+    private decimal? minimo, maximo;
+    private FiltrosCatalogo filtros = new();
+    private string? monedaAplicada, errorOpciones;
+    private int pagina = 1;
+    private bool cargando, haySiguiente;
     private string? error;
     private string? mensaje;
     private PublicacionResumen? seleccionada;
@@ -93,13 +154,66 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Cargar(1);
         try
         {
-            items = await Api.GetPublicacionesAsync();
+            var consultaTipos = Api.Consultar<List<InmobiliariaApi.TipoDto>>("api/v1/catalogos/tipos");
+            var consultaProvincias = Api.Consultar<List<InmobiliariaApi.ProvinciaDto>>("api/v1/catalogos/provincias");
+            await Task.WhenAll(consultaTipos, consultaProvincias);
+            tipos = await consultaTipos;
+            provincias = await consultaProvincias;
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            error = ex.Message;
+            errorOpciones = "No se pudieron cargar los tipos y provincias. Puedes usar los demás filtros.";
         }
+    }
+
+    private void CambiarMoneda() { minimo = null; maximo = null; }
+
+    private Task Buscar()
+    {
+        if (cargando) return Task.CompletedTask;
+        if (minimo > maximo)
+        {
+            error = "El precio mínimo no puede superar el máximo.";
+            return Task.CompletedTask;
+        }
+        filtros = new(string.IsNullOrWhiteSpace(busqueda) ? null : busqueda.Trim(), tipo, provincia, minimo, maximo);
+        monedaAplicada = moneda == "" ? null : moneda;
+        pagina = 1;
+        haySiguiente = false;
+        return Cargar(1);
+    }
+
+    private Task Limpiar()
+    {
+        busqueda = moneda = "";
+        tipo = provincia = null;
+        CambiarMoneda();
+        return Buscar();
+    }
+
+    private async Task Cargar(int destino)
+    {
+        if (cargando) return;
+        cargando = true;
+        error = null;
+        seleccionada = null;
+        try
+        {
+            var resultados = await Api.GetPublicacionesAsync(destino, monedaAplicada, filtros);
+            if (destino > pagina && resultados.Count == 0)
+            {
+                haySiguiente = false;
+                return;
+            }
+            items = resultados;
+            pagina = destino;
+            haySiguiente = resultados.Count == 20 && pagina < 10000;
+        }
+        catch (HttpRequestException ex) { error = ex.Message; }
+        catch (TaskCanceledException) { error = "La consulta tardó demasiado. Intenta buscar de nuevo."; }
+        finally { cargando = false; }
     }
 }

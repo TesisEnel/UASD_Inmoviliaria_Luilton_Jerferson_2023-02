@@ -20,10 +20,13 @@ public sealed class RecorridoUiTests
         public PublicacionRequest? Publicacion { get; private set; }
         public string? Token { get; private set; }
         public string? UltimaMutacion { get; private set; }
+        public string? ConsultaCatalogo { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Token = request.Headers.Authorization?.Parameter;
             var ruta = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Get && ruta == "/api/v1/publicaciones")
+                ConsultaCatalogo = request.RequestUri.Query;
             if (request.Method == HttpMethod.Post)
             {
                 UltimaMutacion=ruta;
@@ -104,7 +107,7 @@ public sealed class RecorridoUiTests
         using var context = new BunitContext();
         var handler = Preparar(context, "Comprador");
         var page = context.Render<Publicaciones>();
-        page.Find("button").Click();
+        page.Find(".property-action").Click();
         page.Find("textarea").Change("Me interesa");
         page.FindAll("button").Single(b => b.TextContent == "Enviar solicitud").Click();
         page.WaitForAssertion(() => Assert.Contains("Solicitud enviada", page.Markup));
@@ -118,8 +121,34 @@ public sealed class RecorridoUiTests
         using var context = new BunitContext();
         Preparar(context, null);
         var page = context.Render<Publicaciones>();
-        Assert.Empty(page.FindAll("button"));
+        Assert.Empty(page.FindAll("button.property-action"));
         Assert.Equal("/login", page.Find("a[href='/login']").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void Catalogo_AplicaYLimpiarRestableceFiltros()
+    {
+        using var context = new BunitContext();
+        var api = Preparar(context, null);
+        var page = context.Render<Publicaciones>();
+        page.Find("#catalogo-buscar").Change("Santo Domingo & Este");
+        page.Find("#catalogo-tipo").Change("1");
+        page.Find("#catalogo-provincia").Change("1");
+        page.Find("#catalogo-moneda").Change("DOP");
+        page.Find("#catalogo-max").Change("15000.50");
+        page.Find("form.catalog-filters").Submit();
+        page.WaitForAssertion(() =>
+        {
+            var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(api.ConsultaCatalogo);
+            Assert.Equal("Santo Domingo & Este", query["buscar"].ToString());
+            Assert.Equal("1", query["tipo"].ToString());
+            Assert.Equal("1", query["provincia"].ToString());
+            Assert.Equal("DOP", query["moneda"].ToString());
+            Assert.Equal(15000.50m, decimal.Parse(query["precioMaximo"].ToString(),
+                System.Globalization.CultureInfo.InvariantCulture));
+        });
+        page.Find(".catalog-filter-actions button[type=button]").Click();
+        page.WaitForAssertion(() => Assert.Equal("", api.ConsultaCatalogo));
     }
 
     [Fact]

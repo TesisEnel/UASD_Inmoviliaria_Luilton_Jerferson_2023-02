@@ -35,7 +35,13 @@ else
                 <div><dt>Superficie</dt><dd>@detalle.MetrosCuadrados.ToString("N0") m²</dd></div>
             </dl>
             <section class="detail-description"><h2>Conoce esta propiedad</h2><p>@detalle.Descripcion</p></section>
-            <CalculadoraAlquiler Publicacion="detalle" />
+            @if (detalle.Deposito is not null || detalle.MantenimientoMensual is not null)
+            {
+                <dl class="detail-features">
+                    @if (detalle.Deposito is decimal deposito) { <div><dt>Depósito</dt><dd>@Dinero(deposito)</dd></div> }
+                    @if (detalle.MantenimientoMensual is decimal mantenimiento) { <div><dt>Mantenimiento mensual</dt><dd>@Dinero(mantenimiento)</dd></div> }
+                </dl>
+            }
         </div>
         <div class="detail-sidebar-stack">
         @if (detalle.Asesor is not null) { <TarjetaAsesor Asesor="detalle.Asesor" /> }

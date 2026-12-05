@@ -16,7 +16,7 @@ public interface IPropiedadRepository
     Task<PropiedadPublicable?> BuscarPublicable(int idVendedor, int idPropiedad);
     Task<int> Publicar(PublicacionRequest solicitud, DateTime ahora);
     Task<PublicacionDetalleDto?> DetallePublico(int idPublicacion, DateTime ahora);
-    Task<List<PublicacionResumenDto>> Catalogo(string? moneda, int pagina, DateTime ahora);
+    Task<List<PublicacionResumenDto>> Catalogo(string? moneda, int pagina, DateTime ahora, FiltrosCatalogo? filtros = null);
 }
 
 public enum EstadoEliminacion { Eliminada, NoEncontrada, ConPublicaciones, ConCompromisosActivos }

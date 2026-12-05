@@ -74,8 +74,21 @@ public class InmobiliariaApi(HttpClient http)
         return await respuesta.Content.ReadFromJsonAsync<PublicacionDetalleDto>();
     }
 
-    public async Task<List<PublicacionResumen>> GetPublicacionesAsync()
-        => await Consultar<List<PublicacionResumen>>("api/v1/publicaciones") ?? [];
+    public async Task<List<PublicacionResumen>> GetPublicacionesAsync(int pagina = 1, string? moneda = null,
+        FiltrosCatalogo? filtros = null)
+    {
+        var cultura = System.Globalization.CultureInfo.InvariantCulture;
+        var parametros = new Dictionary<string, string?>();
+        if (pagina != 1) parametros["pagina"] = pagina.ToString(cultura);
+        if (!string.IsNullOrWhiteSpace(moneda)) parametros["moneda"] = moneda;
+        if (!string.IsNullOrWhiteSpace(filtros?.Buscar)) parametros["buscar"] = filtros.Buscar.Trim();
+        if (filtros?.Tipo is int tipo) parametros["tipo"] = tipo.ToString(cultura);
+        if (filtros?.Provincia is int provincia) parametros["provincia"] = provincia.ToString(cultura);
+        if (filtros?.PrecioMinimo is decimal minimo) parametros["precioMinimo"] = minimo.ToString(cultura);
+        if (filtros?.PrecioMaximo is decimal maximo) parametros["precioMaximo"] = maximo.ToString(cultura);
+        var ruta = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString("api/v1/publicaciones", parametros);
+        return await Consultar<List<PublicacionResumen>>(ruta) ?? [];
+    }
 
     public async Task<(LoginResponse? Datos, string? Error)> LoginAsync(string correo, string password)
     {

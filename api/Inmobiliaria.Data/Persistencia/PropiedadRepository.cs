@@ -154,17 +154,29 @@ internal sealed class PropiedadRepository(ContextoDatos db) : IPropiedadReposito
         return publicacion.IdPublicacion;
     }
 
-    public Task<List<PublicacionResumenDto>> Catalogo(string? moneda, int pagina, DateTime ahora) =>
-        Publicas(ahora).Where(p => !db.Publicaciones.Any(a =>
+    public Task<List<PublicacionResumenDto>> Catalogo(string? moneda, int pagina, DateTime ahora,
+        FiltrosCatalogo? filtros = null)
+    {
+        var buscar = filtros?.Buscar?.Trim();
+        var query = Publicas(ahora).Where(p => !db.Publicaciones.Any(a =>
                 a.IdPropiedad == p.Anuncio.IdPropiedad && a.TipoOperacion == "Alquiler" &&
                 a.EstadoPublicacion == "Publicada" && a.IdPublicacion > p.Anuncio.IdPublicacion))
-            .Where(p => moneda == null || p.Anuncio.Moneda == moneda)
+            .Where(p => moneda == null || p.Anuncio.Moneda == moneda);
+        if (!string.IsNullOrEmpty(buscar))
+            query = query.Where(p => p.Propiedad.Titulo.Contains(buscar) ||
+                p.Propiedad.Ciudad.Contains(buscar) || p.Propiedad.Sector.Contains(buscar));
+        if (filtros?.Tipo is int tipo) query = query.Where(p => p.Propiedad.IdTipoPropiedad == tipo);
+        if (filtros?.Provincia is int provincia) query = query.Where(p => p.Propiedad.IdProvincia == provincia);
+        if (filtros?.PrecioMinimo is decimal minimo) query = query.Where(p => p.Anuncio.Precio >= minimo);
+        if (filtros?.PrecioMaximo is decimal maximo) query = query.Where(p => p.Anuncio.Precio <= maximo);
+        return query
             .OrderByDescending(p => p.Anuncio.IdPublicacion)
             .Skip((pagina - 1) * 20).Take(20)
             .Select(p => new PublicacionResumenDto(p.Anuncio.IdPublicacion, p.Propiedad.Titulo,
                 p.Propiedad.Ciudad, p.Propiedad.Sector, p.Propiedad.Habitaciones, p.Propiedad.Banos,
                 p.Anuncio.Precio, p.Anuncio.Moneda, p.Anuncio.Deposito, p.Anuncio.MantenimientoMensual))
             .ToListAsync();
+    }
 
     public Task<PublicacionDetalleDto?> DetallePublico(int idPublicacion, DateTime ahora) =>
         Publicas(ahora).Where(p => p.Anuncio.IdPublicacion == idPublicacion)
