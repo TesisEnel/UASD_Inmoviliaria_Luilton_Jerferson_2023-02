@@ -5,9 +5,9 @@
 @inject SesionUsuario Sesion
 @inject InmobiliariaApi Api
 
-<PageTitle>Publicar alquiler</PageTitle><h1>Publicar alquiler</h1>
+<PageTitle>@Titulo</PageTitle><h1>@Titulo</h1>
 @if (Sesion.Usuario?.Rol != "Vendedor") { <p>Inicia sesión como vendedor.</p><a href="/login">Iniciar sesión</a> }
-else if (exito) { <div class="alert alert-success">Tu alquiler ya está publicado.</div><a href="/publicaciones">Ver catálogo</a> }
+else if (exito) { <div class="alert alert-success">@(editando ? "Publicación actualizada." : "Tu alquiler ya está publicado.")</div><a href="/publicaciones">Ver catálogo</a> }
 else
 {
     @if (error is not null) { <div class="alert alert-danger" role="alert">@error</div> }
@@ -22,7 +22,7 @@ else
                 <label for="moneda">Moneda</label><InputSelect id="moneda" class="form-select mb-3" @bind-Value="modelo.Moneda"><option>DOP</option><option>USD</option></InputSelect>
                 <label for="deposito">Depósito total en dinero (opcional)</label><InputNumber id="deposito" class="form-control mb-3" @bind-Value="modelo.Deposito" aria-describedby="deposito-ayuda" /><small id="deposito-ayuda" class="form-text mb-3 d-block">Escribe el importe total, no la cantidad de meses. Para dos meses de 25,000, escribe 50,000.</small>
                 <label for="mantenimiento">Mantenimiento mensual (opcional)</label><InputNumber id="mantenimiento" class="form-control mb-3" @bind-Value="modelo.MantenimientoMensual" />
-                <button type="submit" class="btn btn-primary">@(enviando ? "Publicando…" : "Publicar alquiler")</button><a href="/mis-propiedades" class="btn btn-link">Volver</a>
+                <button type="submit" class="btn btn-primary">@(enviando ? "Guardando…" : editando ? "Guardar cambios" : "Publicar alquiler")</button><a href="/mis-propiedades" class="btn btn-link">Volver</a>
             </fieldset>
         </EditForm>
     }
@@ -32,12 +32,26 @@ else
     private PublicacionModelo modelo = new();
     private PropiedadDto? propiedad;
     private string? error;
-    private bool enviando, exito;
+    private bool enviando, exito, editando;
+    private string Titulo => editando ? "Editar publicación" : "Publicar alquiler";
     protected override async Task OnParametersSetAsync()
     {
-        propiedad = null; error = null; exito = false; modelo = new();
+        propiedad = null; error = null; exito = false; editando = false; modelo = new();
         if (Sesion.Usuario?.Rol != "Vendedor") return;
-        try { propiedad = await Api.Consultar<PropiedadDto>($"api/v1/propiedades/{Id}", Sesion.Token); }
+        try
+        {
+            var datos = await Api.Consultar<PropiedadDto>($"api/v1/propiedades/{Id}", Sesion.Token);
+            var publicaciones = await Api.Consultar<List<PublicacionGestionDto>>("api/v1/publicaciones/mias", Sesion.Token);
+            var activa = publicaciones.Where(p => p.IdPropiedad == Id && p.Estado == "Publicada")
+                .MaxBy(p => p.IdPublicacion);
+            if (activa is not null)
+            {
+                editando = true;
+                modelo = new() { Precio = activa.Precio, Moneda = activa.Moneda, Deposito = activa.Deposito,
+                    MantenimientoMensual = activa.MantenimientoMensual };
+            }
+            propiedad = datos;
+        }
         catch (HttpRequestException ex) { error = ex.Message; }
         catch (TaskCanceledException) { error = "No se pudo cargar la propiedad."; }
     }

@@ -39,6 +39,7 @@ public sealed class RecorridoUiTests
                 "/api/v1/notificaciones" => new[]{new NotificacionDto(1,"Solicitud aceptada","Prueba","/mis-solicitudes",false,DateTime.UtcNow)},
                 "/api/v1/publicaciones/15/imagenes" => ConGaleria ? new[] { new ImagenDto(1, "foto1.jpg", 0), new ImagenDto(2, "foto2.jpg", 1) } : Array.Empty<ImagenDto>(),
                 "/api/v1/publicaciones" => new[] { new PublicacionResumen(15, "Casa de prueba", "Ciudad", "Sector", 2, 1, 15000, "DOP", null, null) },
+                "/api/v1/publicaciones/mias" => Array.Empty<PublicacionGestionDto>(),
                 "/api/v1/catalogos/tipos" => new[] { new InmobiliariaApi.TipoDto(1, "Casa") },
                 "/api/v1/catalogos/provincias" => new[] { new InmobiliariaApi.ProvinciaDto(1, "Santo Domingo") },
                 "/api/v1/propiedades/1" => new PropiedadDto { IdPropiedad = 1, Titulo = "Casa de prueba" },

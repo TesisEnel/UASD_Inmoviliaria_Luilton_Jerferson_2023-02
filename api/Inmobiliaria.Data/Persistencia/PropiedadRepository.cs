@@ -128,26 +128,37 @@ internal sealed class PropiedadRepository(ContextoDatos db) : IPropiedadReposito
         await Bloquear(solicitud.IdPropiedad);
         if (!await db.Propiedades.AnyAsync(p => p.IdPropiedad == solicitud.IdPropiedad && p.EliminadoEn == null && p.EstadoPropiedad == "Disponible"))
             throw new ArgumentException("La propiedad ya no está disponible.");
-        var publicacion = new Publicaciones
+        var publicacion = await db.Publicaciones
+            .Where(a => a.IdPropiedad == solicitud.IdPropiedad && a.TipoOperacion == "Alquiler" &&
+                a.EstadoPublicacion == "Publicada")
+            .OrderByDescending(a => a.IdPublicacion)
+            .FirstOrDefaultAsync();
+        if (publicacion is null)
         {
-            IdPropiedad = solicitud.IdPropiedad,
-            TipoOperacion = "Alquiler",
-            Precio = solicitud.Precio,
-            Moneda = solicitud.Moneda,
-            Deposito = solicitud.Deposito,
-            MantenimientoMensual = solicitud.MantenimientoMensual,
-            EstadoPublicacion = "Publicada",
-            FechaCreacion = ahora,
-            FechaPublicacion = ahora
-        };
-        db.Publicaciones.Add(publicacion);
+            publicacion = new Publicaciones
+            {
+                IdPropiedad = solicitud.IdPropiedad,
+                TipoOperacion = "Alquiler",
+                EstadoPublicacion = "Publicada",
+                FechaCreacion = ahora,
+                FechaPublicacion = ahora
+            };
+            db.Publicaciones.Add(publicacion);
+        }
+        publicacion.Precio = solicitud.Precio;
+        publicacion.Moneda = solicitud.Moneda;
+        publicacion.Deposito = solicitud.Deposito;
+        publicacion.MantenimientoMensual = solicitud.MantenimientoMensual;
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         return publicacion.IdPublicacion;
     }
 
     public Task<List<PublicacionResumenDto>> Catalogo(string? moneda, int pagina, DateTime ahora) =>
-        Publicas(ahora).Where(p => moneda == null || p.Anuncio.Moneda == moneda)
+        Publicas(ahora).Where(p => !db.Publicaciones.Any(a =>
+                a.IdPropiedad == p.Anuncio.IdPropiedad && a.TipoOperacion == "Alquiler" &&
+                a.EstadoPublicacion == "Publicada" && a.IdPublicacion > p.Anuncio.IdPublicacion))
+            .Where(p => moneda == null || p.Anuncio.Moneda == moneda)
             .OrderByDescending(p => p.Anuncio.IdPublicacion)
             .Skip((pagina - 1) * 20).Take(20)
             .Select(p => new PublicacionResumenDto(p.Anuncio.IdPublicacion, p.Propiedad.Titulo,
@@ -209,7 +220,11 @@ internal sealed class PropiedadRepository(ContextoDatos db) : IPropiedadReposito
     public Task<List<PublicacionGestionDto>> PublicacionesPropias(int vendedor) => (
         from a in db.Publicaciones.AsNoTracking() join p in db.Propiedades on a.IdPropiedad equals p.IdPropiedad
         where p.IdVendedor == vendedor && p.EliminadoEn == null orderby a.IdPublicacion descending
-        select new PublicacionGestionDto(a.IdPublicacion, p.IdPropiedad, p.Titulo, a.EstadoPublicacion, a.Precio, a.Moneda)).ToListAsync();
+        select new PublicacionGestionDto(a.IdPublicacion, p.IdPropiedad, p.Titulo, a.EstadoPublicacion, a.Precio, a.Moneda)
+        {
+            Deposito = a.Deposito,
+            MantenimientoMensual = a.MantenimientoMensual
+        }).ToListAsync();
 
     public async Task<EstadoCambioPublicacion> CambiarPublicacion(int vendedor, int publicacion, bool publicar)
     {

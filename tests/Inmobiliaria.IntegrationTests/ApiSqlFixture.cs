@@ -3,6 +3,7 @@ using Inmobiliaria.Application;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Inmobiliaria.IntegrationTests;
@@ -28,6 +29,8 @@ public sealed partial class ApiSqlFixture : WebApplicationFactory<Program>, IAsy
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("Imagenes:Carpeta", ImagenesCarpeta);
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Imagenes:Blob:Conexion"] = "", ["Imagenes:Blob:Endpoint"] = "" }));
         builder.UseSetting("ConnectionStrings:InmobiliariaConnection", ConnectionString);
         builder.ConfigureServices(services => services.AddSingleton(new Inmobiliaria.Api.Seguridad.ClaveJwt(
             Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48)), desarrollo: true)));

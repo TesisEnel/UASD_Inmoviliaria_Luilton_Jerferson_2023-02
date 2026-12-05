@@ -51,10 +51,18 @@ public sealed class RecorridoTests(ApiSqlFixture app)
         using var publicacion = await vendedor.PostAsJsonAsync("/api/v1/publicaciones", new PublicacionRequest(idPropiedad, "Alquiler", 15000, "DOP", null, null));
         Assert.Equal(HttpStatusCode.Created, publicacion.StatusCode);
         var idPublicacion = (await publicacion.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("idPublicacion").GetInt32();
+        using var edicion = await vendedor.PostAsJsonAsync("/api/v1/publicaciones",
+            new PublicacionRequest(idPropiedad, "Alquiler", 15000, "DOP", 30000, 500));
+        edicion.EnsureSuccessStatusCode();
+        Assert.Equal(idPublicacion, (await edicion.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("idPublicacion").GetInt32());
+        Assert.Equal(1, await app.Scalar("SELECT COUNT(*) FROM Publicaciones WHERE IdPropiedad=@id",
+            new SqlParameter("@id", idPropiedad)));
         await Registrar(comprador, "compradores", "comprador@recorrido.example", "10000000002");
         await Entrar(comprador, "comprador@recorrido.example");
         var catalogo = (await comprador.GetFromJsonAsync<List<PublicacionResumenDto>>("/api/v1/publicaciones"))!;
-        Assert.Contains(catalogo, p => p.IdPublicacion == idPublicacion);
+        var anuncioEditado = Assert.Single(catalogo, p => p.IdPublicacion == idPublicacion);
+        Assert.Equal(30000m, anuncioEditado.Deposito);
+        Assert.Equal(500m, anuncioEditado.MantenimientoMensual);
         var solicitud = new SolicitudAlquilerRequest(idPublicacion, " Me interesa visitar la casa ");
         // Dos peticiones simultaneas deben producir una sola solicitud persistida.
         var respuestas = await Task.WhenAll(comprador.PostAsJsonAsync("/api/v1/solicitudes", solicitud), comprador.PostAsJsonAsync("/api/v1/solicitudes", solicitud));
