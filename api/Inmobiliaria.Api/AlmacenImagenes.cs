@@ -10,10 +10,12 @@ public sealed partial class AlmacenImagenes
 {
     private readonly BlobContainerClient? contenedor;
     private readonly string carpeta;
+    private readonly string carpetaAsesores;
 
     public AlmacenImagenes(IConfiguration config, IWebHostEnvironment entorno)
     {
         carpeta = config["Imagenes:Carpeta"] ?? Path.Combine(entorno.ContentRootPath, "App_Data", "imagenes");
+        carpetaAsesores = config["Imagenes:CarpetaAsesores"] ?? Path.Combine(entorno.ContentRootPath, "App_Data", "asesores");
         var nombre = config["Imagenes:Blob:Contenedor"] ?? "propiedades";
         if (config["Imagenes:Blob:Conexion"] is { Length: > 0 } conexion)
             contenedor = new BlobContainerClient(conexion, nombre);
@@ -24,18 +26,21 @@ public sealed partial class AlmacenImagenes
     [GeneratedRegex(@"\A[a-f0-9]{32}\.jpg\z", RegexOptions.CultureInvariant)]
     private static partial Regex NombreImagen();
 
-    private string Ruta(string nombre)
+    private string Ruta(string nombre, bool asesor)
     {
         if (!NombreImagen().IsMatch(nombre)) throw new ArgumentException("Imagen no válida.", nameof(nombre));
-        return Path.Combine(carpeta, nombre);
+        return Path.Combine(asesor ? carpetaAsesores : carpeta, nombre);
     }
 
-    public async Task Guardar(string nombre, Stream jpeg)
+    public Task Guardar(string nombre, Stream jpeg) => Guardar(nombre, jpeg, false);
+    public Task GuardarAsesor(string nombre, Stream jpeg) => Guardar(nombre, jpeg, true);
+
+    private async Task Guardar(string nombre, Stream jpeg, bool asesor)
     {
-        var ruta = Ruta(nombre);
+        var ruta = Ruta(nombre, asesor);
         if (contenedor is not null)
         {
-            await contenedor.GetBlobClient(nombre).UploadAsync(jpeg, new BlobUploadOptions
+            await contenedor.GetBlobClient(asesor ? "asesores/" + nombre : nombre).UploadAsync(jpeg, new BlobUploadOptions
             {
                 HttpHeaders = new BlobHttpHeaders { ContentType = "image/jpeg" },
                 Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All }
@@ -43,19 +48,22 @@ public sealed partial class AlmacenImagenes
             return;
         }
 
-        Directory.CreateDirectory(carpeta);
+        Directory.CreateDirectory(asesor ? carpetaAsesores : carpeta);
         await using var destino = new FileStream(ruta, FileMode.CreateNew, FileAccess.Write);
         await jpeg.CopyToAsync(destino);
     }
 
-    public async Task<Stream?> Abrir(string nombre)
+    public Task<Stream?> Abrir(string nombre) => Abrir(nombre, false);
+    public Task<Stream?> AbrirAsesor(string nombre) => Abrir(nombre, true);
+
+    private async Task<Stream?> Abrir(string nombre, bool asesor)
     {
-        var ruta = Ruta(nombre);
+        var ruta = Ruta(nombre, asesor);
         if (contenedor is not null)
         {
             try
             {
-                return (await contenedor.GetBlobClient(nombre).DownloadStreamingAsync()).Value.Content;
+                return (await contenedor.GetBlobClient(asesor ? "asesores/" + nombre : nombre).DownloadStreamingAsync()).Value.Content;
             }
             catch (RequestFailedException ex) when (ex.ErrorCode == BlobErrorCode.BlobNotFound.ToString())
             {
@@ -68,11 +76,14 @@ public sealed partial class AlmacenImagenes
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    public async Task Eliminar(string nombre)
+    public Task Eliminar(string nombre) => Eliminar(nombre, false);
+    public Task EliminarAsesor(string nombre) => Eliminar(nombre, true);
+
+    private async Task Eliminar(string nombre, bool asesor)
     {
-        var ruta = Ruta(nombre);
+        var ruta = Ruta(nombre, asesor);
         if (contenedor is not null)
-            await contenedor.GetBlobClient(nombre).DeleteIfExistsAsync(DeleteSnapshotsOption.IncludeSnapshots);
+            await contenedor.GetBlobClient(asesor ? "asesores/" + nombre : nombre).DeleteIfExistsAsync(DeleteSnapshotsOption.IncludeSnapshots);
         if (File.Exists(ruta)) File.Delete(ruta);
     }
 }

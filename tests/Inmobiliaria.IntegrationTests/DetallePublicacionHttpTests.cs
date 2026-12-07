@@ -29,7 +29,7 @@ public sealed class DetallePublicacionHttpTests
         public CorreoPrueba Correo { get; }=new();
         public InmobiliariaDbFirstContext Db { get; }
         public WebApplicationFactory<Program> App { get; }
-        public Escenario()
+        public Escenario(string? conexionBlob = null, string? contenedorBlob = null)
         {
             Db = new(opciones);
             Db.Roles.Add(new Roles {IdRol=1,Nombre="Administrador"});
@@ -51,6 +51,9 @@ public sealed class DetallePublicacionHttpTests
             {
                 builder.UseEnvironment("Development");
                 builder.UseSetting("Imagenes:CarpetaAsesores",CarpetaFotos);
+                builder.UseSetting("Imagenes:Blob:Conexion",conexionBlob ?? "");
+                builder.UseSetting("Imagenes:Blob:Endpoint","");
+                builder.UseSetting("Imagenes:Blob:Contenedor",contenedorBlob ?? "propiedades");
                 builder.UseSetting("Jwt:Issuer","pruebas-asesor");
                 builder.UseSetting("Jwt:Audience","clientes-asesor");
                 builder.UseSetting("ConnectionStrings:InmobiliariaConnection","Server=localhost;Database=NoSeUsa;Integrated Security=true;TrustServerCertificate=true");

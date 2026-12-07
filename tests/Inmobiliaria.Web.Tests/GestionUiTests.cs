@@ -22,10 +22,13 @@ public sealed class GestionUiTests
         public int TotalDatos {get;set;}=1;
         public string? Consulta {get;private set;}
         public bool Error {get;set;}
+        public string? CancelarRuta {get;set;}
+        public bool Vendedores {get;set;}
         public HttpStatusCode Fallo {get;set;}=HttpStatusCode.Conflict;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)
         {
             UltimaRuta=request.RequestUri!.AbsolutePath;Consulta=request.RequestUri.Query;Token=request.Headers.Authorization?.Parameter;
+            if(UltimaRuta==CancelarRuta)throw new TaskCanceledException();
             if(Error)return new(Fallo) {Content=JsonContent.Create(new {mensaje="Operación rechazada"})};
             if(request.Method==HttpMethod.Put && UltimaRuta.Contains("administracion"))
             {Cambio=await request.Content!.ReadFromJsonAsync<AdminCambioRequest>(cancellationToken);return new(HttpStatusCode.NoContent);}
@@ -39,13 +42,13 @@ public sealed class GestionUiTests
             if(UltimaRuta.EndsWith("vendedor/perfil"))return new(HttpStatusCode.OK) {Content=JsonContent.Create(new PerfilAsesorDto("Ana",null,null,null,null,false))};
             var columnas=new List<AdminColumnaDto>
             {
-                new("IdPropiedad","entero",false,true,null,true),new("Titulo","texto",true,true,150,false),
+                new(Vendedores?"IdVendedor":"IdPropiedad","entero",false,true,null,true),new("Titulo","texto",true,true,150,false),
                 new("Precio","decimal",true,true,null,false),new("Activa","booleano",true,true,null,false),
                 new("FechaCreacion","fecha",true,true,null,false),new("Habitaciones","entero",true,true,null,false),
                 new("Descripcion","texto",true,true,1000,false),new("Nota","texto",true,false,100,false)
             };
-            object datos=UltimaRuta=="/api/v1/administracion"?new List<AdminTablaDto> {new("Propiedades",columnas)}:
-                new AdminPaginaDto("Propiedades",1,TotalDatos,[new() { ["IdPropiedad"]=Json(1),["Titulo"]=Json("Casa"),["Precio"]=Json(15000m),["Activa"]=Json(true),["FechaCreacion"]=Json(new DateTime(2026,1,1)),["Habitaciones"]=Json(2),["Descripcion"]=Json("Amplia"),["Nota"]=Json("Nota anterior") }]);
+            object datos=UltimaRuta=="/api/v1/administracion"?new List<AdminTablaDto> {new(Vendedores?"Vendedores":"Propiedades",columnas)}:
+                new AdminPaginaDto("Propiedades",1,TotalDatos,[new() { [Vendedores?"IdVendedor":"IdPropiedad"]=Json(1),["EstadoAprobacion"]=Json("Pendiente"),["Titulo"]=Json("Casa"),["Precio"]=Json(15000m),["Activa"]=Json(true),["FechaCreacion"]=Json(new DateTime(2026,1,1)),["Habitaciones"]=Json(2),["Descripcion"]=Json("Amplia"),["Nota"]=Json("Nota anterior") }]);
             return new(HttpStatusCode.OK) {Content=JsonContent.Create(datos)};
         }
     }
@@ -156,4 +159,35 @@ public sealed class GestionUiTests
         var page=context.Render<OlvideClave>();page.Find("input").Change("ana@example.test");page.Find("form").Submit();
         page.WaitForAssertion(()=>Assert.Contains("Operación rechazada",page.Markup));Assert.DoesNotContain("Si existe una cuenta activa",page.Markup);
     }
+    [Theory]
+    [InlineData("/api/v1/administracion", "El panel tardó demasiado")]
+    [InlineData("/api/v1/administracion/Usuarios", "No se pudo cargar el listado")]
+    public void Admin_CancelacionDeConsultaMuestraErrorSinCargaPermanente(string ruta,string mensaje)
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");api.CancelarRuta=ruta;
+        var page=context.Render<Administracion>();
+        page.WaitForAssertion(()=>Assert.Contains(mensaje,page.Markup));
+    }
+    [Fact]
+    public void Admin_EnteroFueraDeRangoNoEnviaMutacion()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");var page=context.Render<Administracion>();
+        page.Find("#admin-tabla").Change("Propiedades");page.FindAll("button").Single(b=>b.TextContent=="Editar").Click();
+        page.Find("#campo-Habitaciones").Change("99999999999999999999999");
+        page.FindAll("button").Single(b=>b.TextContent=="Guardar cambios").Click();
+        Assert.Null(api.Cambio);Assert.Contains("supera el límite",page.Markup);
+    }
+    [Theory]
+    [InlineData(false)][InlineData(true)]
+    public void Admin_AprobarVendedorSoloAnunciaExitoSiLaApiLoAcepta(bool error)
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");api.Vendedores=true;
+        var page=context.Render<Administracion>();page.Find("#admin-tabla").Change("Vendedores");
+        api.Error=error;
+        page.FindAll("button").Single(b=>b.TextContent=="Aprobar vendedor").Click();
+        page.WaitForAssertion(()=>Assert.Contains(error?"Operación rechazada":"Vendedor aprobado.",page.Markup));
+        Assert.Equal("token",api.Token);
+        if(error)Assert.DoesNotContain("Vendedor aprobado.",page.Markup);
+    }
+
 }

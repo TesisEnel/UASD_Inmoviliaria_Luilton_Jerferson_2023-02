@@ -91,10 +91,28 @@ jobs:
         if: ${{ !cancelled() && steps.compilacion.outcome == 'success' }}
         run: dotnet test tests/Inmobiliaria.Web.Tests/Inmobiliaria.Web.Tests.csproj --configuration Release --no-build --verbosity minimal --logger "trx;LogFileName=web.trx" --results-directory TestResults --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
 
-      # Continuación del paso 8: comprobamos JWT y los endpoints HTTP sin depender de SQL.
-      - name: Test API security without SQL
+      # Blob se prueba en un emulador desechable, sin credenciales de Azure.
+      - name: Install Azurite
         if: ${{ !cancelled() && steps.compilacion.outcome == 'success' }}
-        run: dotnet test tests/Inmobiliaria.IntegrationTests/Inmobiliaria.IntegrationTests.csproj --configuration Release --no-build --filter "FullyQualifiedName~SeguridadJwtTests|FullyQualifiedName~SeguridadHttpTests|FullyQualifiedName~DetallePublicacionHttpTests|FullyQualifiedName~GestionHttpTests" --logger "trx;LogFileName=seguridad.trx" --results-directory TestResults --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+        run: npm install --prefix "$RUNNER_TEMP/azurite" azurite@3.35.0 --no-audit --no-fund
+
+      # JWT, catálogo, imágenes y perfiles usan HTTP/base en memoria.
+      # No se ejecutan aquí las pruebas que requieren SQLEXPRESS.
+      - name: Test API security and images without SQL
+        if: ${{ !cancelled() && steps.compilacion.outcome == 'success' }}
+        env:
+          INMOBILIARIA_BLOB_TEST_CONNECTION: UseDevelopmentStorage=true
+        run: |
+          "$RUNNER_TEMP/azurite/node_modules/.bin/azurite-blob" --disableTelemetry --silent --skipApiVersionCheck --location "$RUNNER_TEMP/blob-data" &
+          BLOB_TEST_PID=$!
+          trap 'kill "$BLOB_TEST_PID" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in {1..30}; do
+            if curl --silent --output /dev/null http://127.0.0.1:10000; then ready=true; break; fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then echo "Azurite no inició."; exit 1; fi
+          dotnet test tests/Inmobiliaria.IntegrationTests/Inmobiliaria.IntegrationTests.csproj --configuration Release --no-build --filter "FullyQualifiedName~SeguridadJwtTests|FullyQualifiedName~SeguridadHttpTests|FullyQualifiedName~DetallePublicacionHttpTests|FullyQualifiedName~GestionHttpTests|FullyQualifiedName~AlmacenImagenesTests|FullyQualifiedName~AlmacenAsesorTests" --logger "trx;LogFileName=seguridad.trx" --results-directory TestResults --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
 
       # 9) Finaliza el análisis y envía los resultados a SonarQube Cloud.
       # Se ejecuta si Sonar inició y la solución compiló correctamente,

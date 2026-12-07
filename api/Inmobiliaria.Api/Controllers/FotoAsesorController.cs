@@ -6,16 +6,10 @@ using Microsoft.AspNetCore.Mvc;
 using SkiaSharp;
 namespace Inmobiliaria.Api.Controllers;
 [ApiController, Route("api/v1")]
-public sealed partial class FotoAsesorController(PerfilAsesorService perfiles, IPerfilAsesorRepository repositorio, IWebHostEnvironment entorno, IConfiguration config) : ControllerBase
+public sealed partial class FotoAsesorController(PerfilAsesorService perfiles, IPerfilAsesorRepository repositorio, AlmacenImagenes almacen) : ControllerBase
 {
-    private string Carpeta => config["Imagenes:CarpetaAsesores"] ?? Path.Combine(entorno.ContentRootPath,"App_Data","asesores");
     [GeneratedRegex(@"\A[a-f0-9]{32}\.jpg\z",RegexOptions.CultureInvariant,100)]
     private static partial Regex NombreValido();
-    private string Ruta(string nombre)
-    {
-        if(!NombreValido().IsMatch(nombre))throw new ArgumentException("Foto no válida.");
-        return Path.Combine(Carpeta,nombre);
-    }
     [Authorize, HttpPost("vendedor/perfil/foto"), RequestSizeLimit(8*1024*1024), RequestFormLimits(MultipartBodyLengthLimit=8*1024*1024)]
     public async Task<IActionResult> Subir([FromForm] IFormFile archivo)
     {
@@ -47,29 +41,30 @@ public sealed partial class FotoAsesorController(PerfilAsesorService perfiles, I
         }
         canvas.DrawBitmap(bitmap,0,0,new SKSamplingOptions(SKFilterMode.Linear));
         using var imagen=surface.Snapshot();using var jpeg=imagen.Encode(SKEncodedImageFormat.Jpeg,85);
-        var nombre=Guid.NewGuid().ToString("N")+".jpg";Directory.CreateDirectory(Carpeta);
-        await System.IO.File.WriteAllBytesAsync(Ruta(nombre),jpeg.ToArray());
+        var nombre=Guid.NewGuid().ToString("N")+".jpg";
+        using var contenido=jpeg.AsStream();
+        await almacen.GuardarAsesor(nombre,contenido);
         var guardado=false;
         try
         {
             guardado=await perfiles.GuardarFoto(User,nombre);
-            if(guardado && anterior is not null && NombreValido().IsMatch(anterior))System.IO.File.Delete(Ruta(anterior));
+            if(guardado && anterior is not null && NombreValido().IsMatch(anterior))await almacen.EliminarAsesor(anterior);
             return guardado?NoContent():NotFound();
         }
-        finally {if(!guardado)System.IO.File.Delete(Ruta(nombre));}
+        finally {if(!guardado)await almacen.EliminarAsesor(nombre);}
     }
     [Authorize,HttpGet("vendedor/perfil/foto")]
     public async Task<IActionResult> Propia()
     {
-        var foto=await perfiles.Foto(User);return foto is null?NotFound():Archivo(foto);
+        var foto=await perfiles.Foto(User);return foto is null?NotFound():await Archivo(foto);
     }
     [HttpGet("asesores/{id:int:min(1)}/foto/{nombre}")]
     public async Task<IActionResult> Publica(int id,string nombre) =>
-        !NombreValido().IsMatch(nombre) || !await repositorio.FotoVisible(id,nombre,DateTime.UtcNow)?NotFound():Archivo(nombre);
-    private IActionResult Archivo(string nombre)
+        !NombreValido().IsMatch(nombre) || !await repositorio.FotoVisible(id,nombre,DateTime.UtcNow)?NotFound():await Archivo(nombre);
+    private async Task<IActionResult> Archivo(string nombre)
     {
-        var ruta=Ruta(nombre);if(!System.IO.File.Exists(ruta))return NotFound();
+        var archivo=await almacen.AbrirAsesor(nombre);if(archivo is null)return NotFound();
         Response.Headers.CacheControl="no-store";
-        return PhysicalFile(ruta,"image/jpeg");
+        return File(archivo,"image/jpeg");
     }
 }

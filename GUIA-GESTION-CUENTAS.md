@@ -87,3 +87,28 @@ Conserva `App_Data/imagenes` y `App_Data/asesores` en almacenamiento persistente
 ## Verificación realizada
 
 La compilación y las pruebas de servicios, web y HTTP se ejecutan sin acceso a tu Azure SQL. Las pruebas HTTP usan una base aislada en memoria; incluyen permisos de administrador, recuperación y caducidad de sesiones, publicación de fotos y los cuatro tipos. El script SQL 007 debe ejecutarse y verificarse en tu base antes de iniciar esta versión.
+
+### Fotos del asesor en Azure Blob Storage
+
+Las fotos subidas desde **Mi perfil de asesor** usan la misma configuración
+`Imagenes:Blob:Conexion` o `Imagenes:Blob:Endpoint` que las imágenes de propiedades.
+Se guardan como `asesores/<identificador>.jpg` dentro del contenedor configurado
+(`propiedades` por defecto). El contenedor debe continuar privado: la API entrega
+la imagen después de comprobar la visibilidad del perfil o la identidad del dueño.
+No se necesitan cambios de esquema SQL ni cambios en los clientes web o Android.
+
+Al reemplazar una foto, se guarda la nueva y se elimina la anterior. Las fotos
+anteriores en `App_Data/asesores` (o `Imagenes:CarpetaAsesores`) siguen disponibles
+mediante lectura local si no existe el archivo en Blob. No se migran automáticamente:
+para trasladar una foto antigua, vuelve a subirla desde el perfil. Sin configuración
+Blob se mantiene el almacenamiento local de desarrollo.
+
+Para ejecutar también las pruebas Blob con Azurite iniciado en el puerto 10000:
+
+```powershell
+$env:INMOBILIARIA_BLOB_TEST_CONNECTION = 'UseDevelopmentStorage=true'
+dotnet test .\tests\Inmobiliaria.IntegrationTests --filter 'FullyQualifiedName~AlmacenAsesorTests|FullyQualifiedName~GestionHttpTests'
+Remove-Item Env:INMOBILIARIA_BLOB_TEST_CONNECTION
+```
+
+Estas pruebas crean y eliminan contenedores temporales en el emulador.

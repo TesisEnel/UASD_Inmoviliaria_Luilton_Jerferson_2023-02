@@ -77,7 +77,29 @@ public sealed class GestionHttpTests
     [Fact]
     public async Task FotoAsesor_SeSubeYSoloSePublicaSiVendedorLoActiva()
     {
-        using var e=new Escenario();using var vendedor=e.Cliente(1);using var publico=e.App.CreateClient();
+        using var e=new Escenario();
+        await ProbarFotoAsesor(e);
+    }
+    [BlobLocalFact]
+    public async Task FotoAsesor_BlobPermitePublicarReemplazarYOcultar()
+    {
+        var conexion=Environment.GetEnvironmentVariable("INMOBILIARIA_BLOB_TEST_CONNECTION")!;
+        var container=new Azure.Storage.Blobs.BlobContainerClient(conexion,"prueba-perfil-"+Guid.NewGuid().ToString("N"));
+        await container.CreateAsync();
+        try
+        {
+            using var e=new Escenario(conexion,container.Name);
+            await ProbarFotoAsesor(e);
+            var cantidad=0;
+            await foreach(var blob in container.GetBlobsAsync(Azure.Storage.Blobs.Models.BlobTraits.None,Azure.Storage.Blobs.Models.BlobStates.None,"asesores/",default))cantidad++;
+            Assert.Equal(1,cantidad);
+            Assert.False(Directory.Exists(e.CarpetaFotos));
+        }
+        finally {await container.DeleteIfExistsAsync();}
+    }
+    private static async Task ProbarFotoAsesor(Escenario e)
+    {
+        using var vendedor=e.Cliente(1);using var publico=e.App.CreateClient();
         using var bitmap=new SKBitmap(3,2);bitmap.Erase(SKColors.Green);using var imagen=SKImage.FromBitmap(bitmap);using var png=imagen.Encode(SKEncodedImageFormat.Png,90);
         using var form=Foto(png.ToArray());using var carga=await vendedor.PostAsync("/api/v1/vendedor/perfil/foto",form);
         Assert.Equal(HttpStatusCode.NoContent,carga.StatusCode);
@@ -87,6 +109,14 @@ public sealed class GestionHttpTests
         var detalle=await publico.GetFromJsonAsync<PublicacionDetalleDto>("/api/v1/publicaciones/15");
         Assert.Equal("Agente",detalle!.Asesor!.TipoVendedor);Assert.NotNull(detalle.Asesor.FotoSubidaUrl);
         using var foto=await publico.GetAsync(detalle.Asesor.FotoSubidaUrl);Assert.Equal(HttpStatusCode.OK,foto.StatusCode);
+        using var reemplazo=Foto(png.ToArray());
+        using var segunda=await vendedor.PostAsync("/api/v1/vendedor/perfil/foto",reemplazo);
+        Assert.Equal(HttpStatusCode.NoContent,segunda.StatusCode);
+        using var anterior=await publico.GetAsync(detalle.Asesor.FotoSubidaUrl);
+        Assert.Equal(HttpStatusCode.NotFound,anterior.StatusCode);
+        detalle=await publico.GetFromJsonAsync<PublicacionDetalleDto>("/api/v1/publicaciones/15");
+        using var nueva=await publico.GetAsync(detalle!.Asesor!.FotoSubidaUrl);
+        Assert.Equal(HttpStatusCode.OK,nueva.StatusCode);
         perfil.Publicar=false;using var ocultar=await vendedor.PutAsJsonAsync("/api/v1/vendedor/perfil",perfil);
         using var oculta=await publico.GetAsync(detalle.Asesor.FotoSubidaUrl);Assert.Equal(HttpStatusCode.NotFound,oculta.StatusCode);
     }
