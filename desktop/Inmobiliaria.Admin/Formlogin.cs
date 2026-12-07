@@ -55,8 +55,12 @@ public partial class Formlogin : Form
 
             using var panel = new FormPanelAdmin(api, sesion.Usuario.Nombre);
             Hide();
-            try { panel.ShowDialog(); }
-            finally { if (!IsDisposed) Show(); }
+            try { await panel.ShowDialogAsync(); }
+            finally
+            {
+                // Reutiliza el login; no esperes otra tarea hasta que esa ventana se cierre.
+                if (!IsDisposed) Visible = true;
+            }
         }
         catch (InvalidOperationException ex) { MostrarAviso(ex.Message); }
         catch (HttpRequestException) { MostrarAviso("No se pudo conectar con la API. Comprueba que esté iniciada."); }
