@@ -15,8 +15,9 @@ else {
 @foreach(var p in archivadas) { <div class="card card-body mb-2">@p.Titulo <button disabled="@ocupado" @onclick='() => Cambiar(HttpMethod.Post, $"propiedades/{p.IdPropiedad}/restaurar")'>Restaurar propiedad</button></div> }
 <p>Restaurar no reactiva las publicaciones automáticamente.</p>
 <h2>Mis publicaciones</h2>
+<p>Eliminar publicación la retira del catálogo sin archivar la propiedad. Queda pausada y puedes volver a publicarla.</p>
 @foreach(var p in publicaciones) { <div class="card card-body mb-2">@p.Titulo · @p.Estado
-@if(p.Estado == "Publicada") { <button disabled="@ocupado" @onclick='() => Cambiar(HttpMethod.Post, $"publicaciones/{p.IdPublicacion}/retirar")'>Retirar publicación</button> }
+@if(p.Estado == "Publicada") { <button disabled="@ocupado" @onclick='() => Cambiar(HttpMethod.Post, $"publicaciones/{p.IdPublicacion}/retirar")'>Eliminar publicación</button> }
 @if(p.Estado == "Pausada") { <button disabled="@ocupado" @onclick='() => Cambiar(HttpMethod.Post, $"publicaciones/{p.IdPublicacion}/reactivar")'>Volver a publicar</button> }</div> }
 }
 @code {

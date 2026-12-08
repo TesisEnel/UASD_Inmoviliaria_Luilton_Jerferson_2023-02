@@ -9,7 +9,7 @@
 <PageTitle>Mis propiedades | Inmobiliaria</PageTitle>
 
 <h1>Mis propiedades</h1>
-<a class="btn btn-outline-secondary mb-3" href="/archivo">Retirar publicaciones y archivar propiedades</a>
+
 
 @if (!Sesion.EstaAutenticado)
 {
@@ -18,14 +18,22 @@
     </div>
     <a class="btn btn-primary" href="/login">Ir a iniciar sesión</a>
 }
+else if (Sesion.Usuario?.Rol != "Vendedor")
+{
+    <p>Este panel pertenece a las cuentas vendedoras.</p>
+}
 else
 {
+    <a class="btn btn-outline-secondary mb-3" href="/archivo">Administrar publicaciones y restaurar propiedades</a>
+    <p>Eliminar retira la propiedad y sus publicaciones del catálogo. Puedes restaurar la propiedad desde Administrar; sus anuncios no se reactivan automáticamente.</p>
+    @if(mensaje is not null){<p class="alert alert-success" role="status">@mensaje <a href="/archivo">Ver propiedades archivadas</a></p>}
+    @if(errorEliminar is not null){<p class="alert alert-danger" role="alert">@errorEliminar</p>}
     <p class="lead">Propiedades asociadas a tu cuenta.</p>
     @if (Sesion.Usuario?.Rol == "Vendedor" && error is null && propiedades is not null)
     {
         <a href="/propiedades/nueva" class="btn btn-primary mb-3">Crear propiedad</a>
     }
-    <button class="btn btn-outline-primary mb-3" disabled="@cargando" @onclick="Cargar">Actualizar listado</button>
+    <button class="btn btn-outline-primary mb-3" disabled="@(cargando || eliminando)" @onclick="Cargar">Actualizar listado</button>
 
     @if (cargando)
     {
@@ -54,7 +62,9 @@ else
                             <td>@propiedad.Sector</td>
                             <td><a class="btn btn-outline-secondary btn-sm" href="@($"/propiedades/{propiedad.IdPropiedad}/imagenes")">Imágenes</a>
                                 <a class="btn btn-outline-primary btn-sm" href="@($"/propiedades/{propiedad.IdPropiedad}/editar")">Editar</a>
-                                <a class="btn btn-primary btn-sm" href="@($"/propiedades/{propiedad.IdPropiedad}/publicar")">Publicar o editar alquiler</a></td>
+                                <a class="btn btn-primary btn-sm" href="@($"/propiedades/{propiedad.IdPropiedad}/publicar")">Publicar o editar alquiler</a>
+                                <button type="button" class="btn btn-outline-danger btn-sm" disabled="@(cargando || eliminando)"
+                                        aria-label="@($"Eliminar {propiedad.Titulo}")" @onclick="()=>Eliminar(propiedad)">Eliminar</button></td>
                         </tr>
                     }
                 </tbody>
@@ -66,18 +76,20 @@ else
 @code {
     private List<PropiedadDto>? propiedades;
     private string? error;
-    private bool cargando;
+    private bool cargando,eliminando;
+    private string? mensaje,errorEliminar;
 
     protected override void OnInitialized() => Sesion.Cambio += AlCambiarSesion;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && Sesion.EstaAutenticado)
+        if (firstRender && Sesion.Usuario?.Rol == "Vendedor")
             await Cargar();
     }
 
     private async Task Cargar()
     {
+        if(cargando || eliminando || Sesion.Usuario?.Rol != "Vendedor")return;
         var token = Sesion.Token;
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -101,6 +113,10 @@ else
         {
             error = "No se pudo conectar con la API. Verifica que esté ejecutándose.";
         }
+        catch (TaskCanceledException)
+        {
+            error = "La consulta tardó demasiado. Actualiza el listado para reintentar.";
+        }
         catch (System.Text.Json.JsonException)
         {
             error = "La API devolvió datos con un formato inesperado.";
@@ -112,11 +128,26 @@ else
         }
     }
 
+    private async Task Eliminar(PropiedadDto propiedad)
+    {
+        if(cargando || eliminando || Sesion.Usuario?.Rol != "Vendedor" || Sesion.Token is not { } token)return;
+        eliminando=true;mensaje=null;errorEliminar=null;
+        try
+        {
+            var fallo=await Api.Enviar(HttpMethod.Delete,$"api/v1/propiedades/{propiedad.IdPropiedad}",null,token);
+            if(Sesion.Token!=token)return;
+            if(fallo is not null){errorEliminar=fallo;return;}
+            propiedades?.RemoveAll(p=>p.IdPropiedad==propiedad.IdPropiedad);
+            mensaje=$"Se eliminó del catálogo: {propiedad.Titulo}. Puedes restaurarla desde Administrar.";
+        }
+        finally{eliminando=false;}
+    }
+
     private void AlCambiarSesion() => _ = InvokeAsync(async () =>
     {
         propiedades = null;
-        error = null;
-        if (Sesion.EstaAutenticado)
+        error = null;mensaje=null;errorEliminar=null;
+        if (Sesion.Usuario?.Rol == "Vendedor")
             await Cargar();
         StateHasChanged();
     });

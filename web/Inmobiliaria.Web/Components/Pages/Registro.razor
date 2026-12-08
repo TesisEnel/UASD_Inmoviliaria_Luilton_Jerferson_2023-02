@@ -44,8 +44,8 @@ else
                 <InputText class="form-control" @bind-Value="modelo.Apellido" /></div>
             <div class="mb-3"><label class="form-label">Correo</label>
                 <InputText class="form-control" @bind-Value="modelo.Correo" /></div>
-            <div class="mb-3"><label class="form-label">Contraseña (mínimo 12 caracteres)</label>
-                <InputText type="password" class="form-control" @bind-Value="modelo.Password" /></div>
+            <div class="mb-3"><label for="registro-clave" class="form-label">Contraseña (mínimo 12 caracteres)</label>
+                <CampoClave id="registro-clave" autocomplete="new-password" class="form-control" Disabled="@enviando" @bind-Value="modelo.Password" /></div>
             <div class="mb-3"><label class="form-label">Teléfono</label>
                 <InputText class="form-control" @bind-Value="modelo.Telefono" /></div>
             <div class="mb-3"><label class="form-label">Cédula (11 dígitos)</label>

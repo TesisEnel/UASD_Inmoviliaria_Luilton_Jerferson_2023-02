@@ -17,6 +17,8 @@ public sealed class GestionUiTests
         public string? UltimaRuta {get;private set;}
         public string? Token {get;private set;}
         public AdminCambioRequest? Cambio {get;private set;}
+        public DecisionRequest? Decision {get;private set;}
+        public string? RutaDecision {get;private set;}
         public RestablecerClaveRequest? Clave {get;private set;}
         public bool FotoSubida {get;private set;}
         public int TotalDatos {get;set;}=1;
@@ -24,6 +26,7 @@ public sealed class GestionUiTests
         public bool Error {get;set;}
         public string? CancelarRuta {get;set;}
         public bool Vendedores {get;set;}
+        public string CampoEstado {get;set;}="EstadoCuenta";
         public HttpStatusCode Fallo {get;set;}=HttpStatusCode.Conflict;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)
         {
@@ -34,6 +37,7 @@ public sealed class GestionUiTests
             {Cambio=await request.Content!.ReadFromJsonAsync<AdminCambioRequest>(cancellationToken);return new(HttpStatusCode.NoContent);}
             if(request.Method==HttpMethod.Post)
             {
+                if(UltimaRuta.EndsWith("/rechazar") || UltimaRuta.EndsWith("/aprobar")){RutaDecision=UltimaRuta;Decision=await request.Content!.ReadFromJsonAsync<DecisionRequest>(cancellationToken);}
                 if(UltimaRuta.EndsWith("restablecer-clave"))Clave=await request.Content!.ReadFromJsonAsync<RestablecerClaveRequest>(cancellationToken);
                 if(UltimaRuta.EndsWith("perfil/foto")){Assert.Single((MultipartFormDataContent)request.Content!);FotoSubida=true;}
                 return new(HttpStatusCode.Accepted);
@@ -45,10 +49,10 @@ public sealed class GestionUiTests
                 new(Vendedores?"IdVendedor":"IdPropiedad","entero",false,true,null,true),new("Titulo","texto",true,true,150,false),
                 new("Precio","decimal",true,true,null,false),new("Activa","booleano",true,true,null,false),
                 new("FechaCreacion","fecha",true,true,null,false),new("Habitaciones","entero",true,true,null,false),
-                new("Descripcion","texto",true,true,1000,false),new("Nota","texto",true,false,100,false)
+                new("Descripcion","texto",true,true,1000,false),new("Nota","texto",true,false,100,false),new(CampoEstado,"texto",true,true,30,false)
             };
             object datos=UltimaRuta=="/api/v1/administracion"?new List<AdminTablaDto> {new(Vendedores?"Vendedores":"Propiedades",columnas)}:
-                new AdminPaginaDto("Propiedades",1,TotalDatos,[new() { [Vendedores?"IdVendedor":"IdPropiedad"]=Json(1),["EstadoAprobacion"]=Json("Pendiente"),["Titulo"]=Json("Casa"),["Precio"]=Json(15000m),["Activa"]=Json(true),["FechaCreacion"]=Json(new DateTime(2026,1,1)),["Habitaciones"]=Json(2),["Descripcion"]=Json("Amplia"),["Nota"]=Json("Nota anterior") }]);
+                new AdminPaginaDto("Propiedades",1,TotalDatos,[new() { [Vendedores?"IdVendedor":"IdPropiedad"]=Json(1),["EstadoAprobacion"]=Json("Pendiente"),["Titulo"]=Json("Casa"),["Precio"]=Json(15000m),["Activa"]=Json(true),["FechaCreacion"]=Json(new DateTime(2026,1,1)),["Habitaciones"]=Json(2),["Descripcion"]=Json("Amplia"),["Nota"]=Json("Nota anterior"),[CampoEstado]=Json("Activa") }]);
             return new(HttpStatusCode.OK) {Content=JsonContent.Create(datos)};
         }
     }
@@ -99,7 +103,7 @@ public sealed class GestionUiTests
         page.Find("#admin-tabla").Change("Propiedades");page.FindAll("button").Single(b=>b.TextContent=="Editar").Click();
         page.Find("#campo-Titulo").Change("Finca corregida");page.Find("#campo-Precio").Change("25000.50");page.Find("#campo-Activa").Change("false");
         page.Find("#campo-FechaCreacion").Change("2026-02-01T10:00:00");page.Find("#campo-Habitaciones").Change("3");page.Find("#campo-Descripcion").Change("Nueva descripción");page.Find("#campo-Nota").Change("");
-        page.FindAll("button").Single(b=>b.TextContent=="Guardar cambios").Click();page.WaitForAssertion(()=>Assert.NotNull(api.Cambio));
+        page.FindAll("button").Single(b=>b.TextContent=="Guardar cambios").Click();page.Find("#confirmar-cambios").Click();page.WaitForAssertion(()=>Assert.NotNull(api.Cambio));
         Assert.Equal(1,api.Cambio!.Claves["IdPropiedad"].GetInt32());Assert.False(api.Cambio.Valores.ContainsKey("IdPropiedad"));
         Assert.Equal(25000.50m,api.Cambio.Valores["Precio"].GetDecimal());Assert.False(api.Cambio.Valores["Activa"].GetBoolean());
         Assert.Equal(JsonValueKind.Null,api.Cambio.Valores["Nota"].ValueKind);Assert.Contains("registrados en el historial",page.Markup);
@@ -130,7 +134,7 @@ public sealed class GestionUiTests
         using var context=new BunitContext();var api=Preparar(context,"Administrador");var page=context.Render<Administracion>();
         page.Find("#admin-tabla").Change("Propiedades");page.FindAll("button").Single(b=>b.TextContent=="Editar").Click();
         page.Find("#campo-Titulo").Change("Corrección pendiente");api.Error=true;
-        page.FindAll("button").Single(b=>b.TextContent=="Guardar cambios").Click();
+        page.FindAll("button").Single(b=>b.TextContent=="Guardar cambios").Click();page.Find("#confirmar-cambios").Click();
         page.WaitForAssertion(()=>Assert.Contains("Operación rechazada",page.Markup));Assert.DoesNotContain("Cambios guardados",page.Markup);
         Assert.NotNull(page.Find("#campo-Titulo"));
     }
@@ -184,10 +188,57 @@ public sealed class GestionUiTests
         using var context=new BunitContext();var api=Preparar(context,"Administrador");api.Vendedores=true;
         var page=context.Render<Administracion>();page.Find("#admin-tabla").Change("Vendedores");
         api.Error=error;
-        page.FindAll("button").Single(b=>b.TextContent=="Aprobar vendedor").Click();
+        page.FindAll("button").Single(b=>b.TextContent=="Aprobar vendedor").Click();page.Find("#confirmar-vendedor").Click();
         page.WaitForAssertion(()=>Assert.Contains(error?"Operación rechazada":"Vendedor aprobado.",page.Markup));
         Assert.Equal("token",api.Token);
         if(error)Assert.DoesNotContain("Vendedor aprobado.",page.Markup);
+    }
+
+    [Fact]
+    public void Admin_RevisionNoGuardaHastaConfirmarYPermiteVolver()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");var page=context.Render<Administracion>();
+        page.Find("#admin-tabla").Change("Propiedades");page.FindAll("button").Single(b=>b.TextContent=="Editar").Click();
+        Assert.Equal(5,page.Find("#campo-EstadoCuenta").Children.Length);
+        page.Find("#campo-EstadoCuenta").Change("Bloqueada");
+        page.FindAll("button").Single(b=>b.TextContent=="Guardar cambios").Click();
+        Assert.Null(api.Cambio);Assert.Contains("Activa → Bloqueada",page.Find("#confirmacion-cambios").ParentElement!.TextContent);
+        page.FindAll("button").Single(b=>b.TextContent=="Volver a editar").Click();
+        Assert.Null(api.Cambio);Assert.NotNull(page.Find("#campo-EstadoCuenta"));
+        page.FindAll("button").Single(b=>b.TextContent=="Guardar cambios").Click();page.Find("#confirmar-cambios").Click();
+        page.WaitForAssertion(()=>Assert.Equal("Bloqueada",api.Cambio!.Valores["EstadoCuenta"].GetString()));
+    }
+    [Fact]
+    public void Admin_RechazoExigeMotivoYEnviaDecisionConToken()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");api.Vendedores=true;var page=context.Render<Administracion>();
+        page.Find("#admin-tabla").Change("Vendedores");
+        page.FindAll("button").Single(b=>b.TextContent=="Rechazar vendedor").Click();page.Find("#confirmar-vendedor").Click();
+        Assert.Null(api.Decision);Assert.Contains("Indica el motivo",page.Markup);
+        page.Find("#admin-motivo").Change("   Documentación incompleta   ");page.Find("#confirmar-vendedor").Click();
+        page.WaitForAssertion(()=>Assert.Contains("Vendedor rechazado.",page.Markup));
+        Assert.Equal("Documentación incompleta",api.Decision!.Motivo);Assert.Equal("/api/v1/admin/vendedores/1/rechazar",api.RutaDecision);Assert.Equal("token",api.Token);
+    }
+    [Fact]
+    public void Admin_CancelarDecisionNoEnviaYMotivoLargoSeRechaza()
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");api.Vendedores=true;var page=context.Render<Administracion>();
+        page.Find("#admin-tabla").Change("Vendedores");page.FindAll("button").Single(b=>b.TextContent=="Rechazar vendedor").Click();
+        page.Find("#admin-motivo").Change(new string('x',1001));page.Find("#confirmar-vendedor").Click();
+        Assert.Null(api.Decision);Assert.Contains("hasta 1000",page.Markup);
+        page.FindAll("button").Single(b=>b.TextContent=="Cancelar decisión").Click();Assert.Empty(page.FindAll("#confirmar-vendedor"));Assert.Null(api.Decision);
+    }
+
+    [Theory]
+    [InlineData("EstadoPropiedad",5)][InlineData("EstadoPublicacion",6)]
+    [InlineData("EstadoAprobacion",3)][InlineData("TipoVendedor",3)]
+    [InlineData("TipoOperacion",1)][InlineData("Moneda",2)][InlineData("NivelPermiso",3)]
+    public void Admin_EstadosOfrecenOpcionesDelContrato(string campo,int cantidad)
+    {
+        using var context=new BunitContext();var api=Preparar(context,"Administrador");api.CampoEstado=campo;
+        var page=context.Render<Administracion>();page.Find("#admin-tabla").Change("Propiedades");
+        page.FindAll("button").Single(b=>b.TextContent=="Editar").Click();
+        Assert.Equal(cantidad,page.Find("#campo-"+campo).Children.Length);
     }
 
 }

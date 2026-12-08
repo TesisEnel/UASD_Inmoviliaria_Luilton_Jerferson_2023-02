@@ -72,6 +72,7 @@ public class PropiedadesServiceTests
     [InlineData(EstadoEliminacion.Eliminada, null)]
     [InlineData(EstadoEliminacion.NoEncontrada, "NO_ENCONTRADA")]
     [InlineData(EstadoEliminacion.ConPublicaciones, "CON_PUBLICACIONES")]
+    [InlineData(EstadoEliminacion.ConCompromisosActivos, "COMPROMISOS_ACTIVOS")]
     public async Task Eliminar_RespetaVendedorYTraduceResultado(EstadoEliminacion estado, string? error)
     {
         var e = new Escenario();
