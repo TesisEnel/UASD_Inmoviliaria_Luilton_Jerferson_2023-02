@@ -56,3 +56,4 @@ Crear salida limpia antes de repetir publicacion. No confundir este ZIP de codig
 
 ## Flujo equipo
 pull -> rama -> cambios/pruebas -> commit -> push -> PR -> revision del compañero -> merge -> pull -> limpieza. Usar identidad Git de cada integrante.
+
