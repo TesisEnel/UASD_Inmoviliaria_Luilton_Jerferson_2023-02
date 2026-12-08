@@ -19,9 +19,8 @@ jobs:
       contents: read
       checks: write
 
-        env:
+    env:
       SONAR_TOKEN: ''
-
     steps:
       # 1) Descarga el código fuente del repositorio.
       # Incluimos el historial completo para que Sonar pueda comparar los cambios.
