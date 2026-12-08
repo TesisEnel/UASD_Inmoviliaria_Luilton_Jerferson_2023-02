@@ -58,14 +58,14 @@ jobs:
         run: echo "Configura el secreto SONAR_TOKEN para activar SonarQube Cloud."
 
       # 6) Inicia el análisis en nuestra cuenta de SonarQube Cloud.
-      # Los resultados llegarán al proyecto apifinal.
+      # Los resultados llegarán al proyecto de Tesis Enel.
       - name: Begin SonarCloud analysis
         id: sonar_begin
         if: ${{ env.SONAR_TOKEN != '' }}
         run: |
           dotnet sonarscanner begin \
-            /o:"haillkira" \
-            /k:"haillkira_apifinal" \
+            /o:"tesisenel" \
+            /k:"TesisEnel_UASD_Inmoviliaria_Luilton_Jerferson_2023-02" \
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.cs.opencover.reportsPaths="TestResults/**/coverage.opencover.xml"
