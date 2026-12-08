@@ -1,4 +1,7 @@
 # Inmobiliaria - Luilton y Yerferson
+
+[![Quality Gate de SonarCloud](https://sonarcloud.io/api/project_badges/measure?project=TesisEnel_UASD_Inmoviliaria_Luilton_Jerferson_2023-02&metric=alert_status)](https://sonarcloud.io/dashboard?id=TesisEnel_UASD_Inmoviliaria_Luilton_Jerferson_2023-02)
+
 Base inicial .NET 10, solo alquiler. 
 Yerferson Rosario Peña: 100444062. 
 Luilton Pichardo Hernandez 100731976
